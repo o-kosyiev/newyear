@@ -176,6 +176,9 @@ export class NightMissionEngine {
   private mallorcaSeagulls: MallorcaSeagull[] = [];
   private mallorcaSpawnTimer = 0.45;
   private mallorcaWaveCount = 0;
+  private mallorcaBossTriggered = false;
+  private mallorcaBossSpawned = false;
+  private mallorcaBossIntroTimer = 0;
   private murkaBalconyX = 140;
   private murkaTargetBalconyX = 140;
   private murkaHopTimer = 0;
@@ -499,11 +502,18 @@ export class NightMissionEngine {
             this.swatBathTarget(activeSpray);
           }
         } else if (mode === 'murka-mallorca') {
-          const closestGull = this.mallorcaSeagulls
-            .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
-            .sort((a, b) => b.progress - a.progress)[0];
-          if (closestGull) {
-            this.pounceOnSeagull(closestGull);
+          const boss = this.mallorcaSeagulls.find(
+            (g) => g.kind === 'final-boss' && g.state === 'boss-roam',
+          );
+          if (boss) {
+            this.pounceOnSeagull(boss);
+          } else {
+            const closestGull = this.mallorcaSeagulls
+              .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
+              .sort((a, b) => b.progress - a.progress)[0];
+            if (closestGull) {
+              this.pounceOnSeagull(closestGull);
+            }
           }
         }
       }
@@ -527,10 +537,12 @@ export class NightMissionEngine {
           this.swatBathTarget(target);
         }
       } else if (mode === 'murka-mallorca') {
-        const approaching = this.mallorcaSeagulls.filter(
-          (g) => g.state === 'approaching' && g.kind !== 'butterfly',
+        const activeTargets = this.mallorcaSeagulls.filter(
+          (g) =>
+            (g.state === 'boss-roam' && g.kind === 'final-boss') ||
+            (g.state === 'approaching' && g.kind !== 'butterfly'),
         );
-        const pick = approaching[idx] || approaching[0];
+        const pick = activeTargets[idx] || activeTargets[0];
         if (pick) {
           this.pounceOnSeagull(pick);
         }
@@ -4369,6 +4381,9 @@ export class NightMissionEngine {
     this.mallorcaSeagulls.length = 0;
     this.mallorcaSpawnTimer = 0.42;
     this.mallorcaWaveCount = 0;
+    this.mallorcaBossTriggered = false;
+    this.mallorcaBossSpawned = false;
+    this.mallorcaBossIntroTimer = 0;
     this.murkaHopTimer = 0;
     const home = this.getMurkaBalconyHomePos();
     this.murkaBalconyX = home.x;
@@ -4378,7 +4393,73 @@ export class NightMissionEngine {
     this.catFacing = 1;
   }
 
+  private pickBossRoamWaypoint(currentX?: number): { x: number; y: number } {
+    const marginX = 58;
+    const minY = 108;
+    const maxY = Math.max(190, this.floorY - 128);
+    // Pick a waypoint on the opposite side of the screen so the Mega-Boss sweeps boldly across!
+    const goRight =
+      currentX === undefined ? Math.random() < 0.5 : currentX < this.width * 0.5;
+    const halfSpan = Math.max(60, this.width * 0.5 - marginX - 16);
+    const x = goRight
+      ? this.width * 0.5 + 16 + Math.random() * halfSpan
+      : marginX + Math.random() * halfSpan;
+    const y = minY + Math.random() * (maxY - minY);
+    return { x, y };
+  }
+
+  private triggerMallorcaFinalBossIntro(): void {
+    if (this.mallorcaBossTriggered) return;
+    this.mallorcaBossTriggered = true;
+    this.mallorcaBossSpawned = false;
+    this.mallorcaBossIntroTimer = 2.15;
+    this.screenBounceY = 6;
+    soundEngine.playBossWarning();
+
+    // Scatter all normal seagulls in panic before the Boss arrives!
+    for (const g of this.mallorcaSeagulls) {
+      if (g.state === 'approaching') {
+        g.state = 'fleeing';
+        g.vx = g.x < this.width * 0.5 ? -260 : 260;
+        g.vy = -190;
+        g.facing = g.vx >= 0 ? 1 : -1;
+      }
+    }
+  }
+
+  private spawnMallorcaFinalBoss(): void {
+    this.mallorcaBossSpawned = true;
+    const fromLeft = Math.random() < 0.5;
+    const startX = fromLeft ? -56 : this.width + 56;
+    const startY = 140 + Math.random() * 90;
+    const firstWp = this.pickBossRoamWaypoint(fromLeft ? 0 : this.width);
+
+    this.mallorcaSeagulls.push({
+      id: this.nextEntityId++,
+      kind: 'final-boss',
+      x: startX,
+      y: startY,
+      startX,
+      startY,
+      targetX: firstWp.x,
+      targetY: firstWp.y,
+      progress: 0,
+      speed: 325,
+      arcHeight: 0,
+      wingPhase: 0,
+      facing: firstWp.x >= startX ? 1 : -1,
+      state: 'boss-roam',
+      vx: 0,
+      vy: 0,
+      hp: 3,
+      maxHp: 3,
+      hitFlashTimer: 0,
+    });
+    soundEngine.playSeagullSquawk();
+  }
+
   private spawnMallorcaEntity(): void {
+    if (this.mallorcaBossTriggered) return;
     this.mallorcaWaveCount += 1;
     const plate = this.getMallorcaPlatePos();
 
@@ -4386,14 +4467,9 @@ export class NightMissionEngine {
       (g) => g.state === 'approaching' && g.kind !== 'butterfly',
     ).length;
 
-    let kind: MallorcaSeagull['kind'] = 'seagull';
-    if (activeGulls >= 1 && Math.random() < 0.24) {
-      kind = 'butterfly';
-    } else if (this.mallorcaWaveCount % 5 === 0) {
-      kind = 'boss-seagull';
-    }
+    const kind: MallorcaSeagull['kind'] =
+      activeGulls >= 1 && Math.random() < 0.24 ? 'butterfly' : 'seagull';
 
-    // Swoop in smoothly from sunny Mediterranean sky toward the balcony breakfast table!
     const lane = Math.floor(Math.random() * 3);
     let startX = -32;
     let startY = 135 + Math.random() * (this.floorY * 0.3);
@@ -4414,13 +4490,8 @@ export class NightMissionEngine {
     const targetY =
       kind === 'butterfly' ? 160 + Math.random() * 130 : plate.y - 14;
 
-    // Gentle, unhurried Mediterranean glide pace so tapping feels calm & responsive
     const baseSpeed =
-      kind === 'boss-seagull'
-        ? 0.33 + Math.min(0.08, this.collected * 0.006)
-        : kind === 'butterfly'
-          ? 0.24
-          : 0.26 + Math.min(0.08, this.collected * 0.006);
+      kind === 'butterfly' ? 0.24 : 0.26 + Math.min(0.08, this.collected * 0.006);
 
     this.mallorcaSeagulls.push({
       id: this.nextEntityId++,
@@ -4433,12 +4504,15 @@ export class NightMissionEngine {
       targetY,
       progress: 0,
       speed: baseSpeed,
-      arcHeight: kind === 'boss-seagull' ? 42 : 28 + Math.random() * 18,
+      arcHeight: 28 + Math.random() * 18,
       wingPhase: Math.random() * Math.PI * 2,
       facing: targetX >= startX ? 1 : -1,
       state: 'approaching',
       vx: 0,
       vy: 0,
+      hp: 1,
+      maxHp: 1,
+      hitFlashTimer: 0,
     });
   }
 
@@ -4454,33 +4528,64 @@ export class NightMissionEngine {
       this.murkaHopTimer = Math.max(0, this.murkaHopTimer - dt);
     }
 
-    // Smooth, unhurried horizontal gliding along the balcony terrace (just like Kurt on the bathtub rim!)
+    // Smooth, unhurried horizontal gliding along the balcony terrace
     this.murkaBalconyX +=
       (this.murkaTargetBalconyX - this.murkaBalconyX) * Math.min(1, dt * 6.2);
     this.catX = this.murkaBalconyX;
     this.catY = home.y;
 
-    this.mallorcaSpawnTimer -= dt;
-    if (this.mallorcaSpawnTimer <= 0) {
-      const maxApproaching = this.collected >= 7 ? 2 : 1;
-      const currentApproaching = this.mallorcaSeagulls.filter(
-        (g) => g.state === 'approaching' && g.kind !== 'butterfly',
-      ).length;
-      if (currentApproaching < maxApproaching) {
-        this.spawnMallorcaEntity();
+    // Boss Intro Countdown -> Spawns the Final Mega-Boss Seagull!
+    if (this.mallorcaBossTriggered) {
+      if (this.mallorcaBossIntroTimer > 0) {
+        this.mallorcaBossIntroTimer = Math.max(0, this.mallorcaBossIntroTimer - dt);
+        if (this.mallorcaBossIntroTimer <= 0 && !this.mallorcaBossSpawned) {
+          this.spawnMallorcaFinalBoss();
+        }
       }
-      this.mallorcaSpawnTimer = this.collected >= 8 ? 0.92 : 1.15;
+    } else {
+      this.mallorcaSpawnTimer -= dt;
+      if (this.mallorcaSpawnTimer <= 0) {
+        const maxApproaching = this.collected >= 7 ? 2 : 1;
+        const currentApproaching = this.mallorcaSeagulls.filter(
+          (g) => g.state === 'approaching' && g.kind !== 'butterfly',
+        ).length;
+        if (currentApproaching < maxApproaching) {
+          this.spawnMallorcaEntity();
+        }
+        this.mallorcaSpawnTimer = this.collected >= 8 ? 0.92 : 1.15;
+      }
     }
 
     for (const g of this.mallorcaSeagulls) {
-      g.wingPhase += dt * (g.state === 'fleeing' ? 14 : 7.5);
+      if (g.hitFlashTimer > 0) {
+        g.hitFlashTimer = Math.max(0, g.hitFlashTimer - dt);
+      }
 
-      if (g.state === 'approaching') {
+      const isBoss = g.kind === 'final-boss';
+      g.wingPhase += dt * (g.state === 'fleeing' ? 16 : isBoss ? 14.5 : 7.5);
+
+      if (g.state === 'boss-roam') {
+        // Fast across-screen flight (roams around sky/sea/balcony, does NOT dive onto the plate!)
+        const dx = g.targetX - g.x;
+        const dy = g.targetY - g.y;
+        const dist = Math.hypot(dx, dy);
+        const rageBoost = (g.maxHp - g.hp) * 58;
+        const moveSpd = g.speed + rageBoost;
+
+        if (dist <= moveSpd * dt + 10) {
+          const nextWp = this.pickBossRoamWaypoint(g.x);
+          g.targetX = nextWp.x;
+          g.targetY = nextWp.y;
+        } else {
+          g.x += (dx / dist) * moveSpd * dt;
+          g.y += (dy / dist) * moveSpd * dt + Math.sin(this.elapsed * 8.5) * 95 * dt;
+          g.y = Math.max(94, Math.min(this.floorY - 110, g.y));
+          g.facing = dx >= 0 ? 1 : -1;
+        }
+      } else if (g.state === 'approaching') {
         g.progress += g.speed * dt;
         const p = Math.min(1, g.progress);
-        const zig =
-          g.kind === 'boss-seagull' ? Math.sin(p * Math.PI * 2.5) * 18 : 0;
-        g.x = g.startX + (g.targetX - g.startX) * p + zig;
+        g.x = g.startX + (g.targetX - g.startX) * p;
         g.y =
           g.startY +
           (g.targetY - g.startY) * p -
@@ -4493,7 +4598,6 @@ export class NightMissionEngine {
             g.vx = g.facing * 135;
             g.vy = -55;
           } else {
-            // Seagull reached the breakfast plate! Steals 1 crumb (zero stress, never Game Over!)
             g.state = 'snatched';
             g.vx = g.x < this.width * 0.5 ? -195 : 195;
             g.vy = -155;
@@ -4518,11 +4622,16 @@ export class NightMissionEngine {
       }
     }
 
-    // Orient Murka calmly toward the closest approaching seagull when perched
+    // Orient Murka calmly toward the Mega-Boss or closest approaching seagull
     if (this.murkaHopTimer <= 0) {
-      const threat = this.mallorcaSeagulls
-        .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
-        .sort((a, b) => b.progress - a.progress)[0];
+      const boss = this.mallorcaSeagulls.find(
+        (g) => g.kind === 'final-boss' && g.state === 'boss-roam',
+      );
+      const threat =
+        boss ||
+        this.mallorcaSeagulls
+          .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
+          .sort((a, b) => b.progress - a.progress)[0];
       if (threat) {
         this.catFacing = threat.x >= this.murkaBalconyX ? 1 : -1;
       } else {
@@ -4533,21 +4642,23 @@ export class NightMissionEngine {
     compactInPlace(
       this.mallorcaSeagulls,
       (g) =>
-        g.x > -90 &&
-        g.x < this.width + 90 &&
-        g.y > -90 &&
-        g.y < this.height + 90,
+        g.state === 'boss-roam' ||
+        (g.x > -120 &&
+          g.x < this.width + 120 &&
+          g.y > -120 &&
+          g.y < this.height + 120),
     );
   }
 
   private handleMurkaMallorcaTap(localX: number, localY: number): void {
     let best: MallorcaSeagull | null = null;
-    let bestDist = 86;
+    let bestDist = 112;
 
     for (const g of this.mallorcaSeagulls) {
-      if (g.state !== 'approaching') continue;
+      if (g.state !== 'approaching' && g.state !== 'boss-roam') continue;
+      const hitRadius = g.kind === 'final-boss' ? 112 : 86;
       const d = Math.hypot(localX - g.x, localY - g.y);
-      if (d < bestDist) {
+      if (d < hitRadius && d < bestDist) {
         bestDist = d;
         best = g;
       }
@@ -4556,7 +4667,6 @@ export class NightMissionEngine {
     if (best) {
       this.pounceOnSeagull(best);
     } else {
-      // Gentle playful hop along the balcony terrace (smooth, never teleporting!)
       this.catFacing = localX >= this.murkaBalconyX ? 1 : -1;
       this.murkaTargetBalconyX = Math.max(
         56,
@@ -4571,7 +4681,6 @@ export class NightMissionEngine {
 
   private pounceOnSeagull(g: MallorcaSeagull): void {
     this.catFacing = g.x >= this.murkaBalconyX ? 1 : -1;
-    // Smooth horizontal target along the balcony + gentle graceful hop (like Kurt on the bathtub!)
     this.murkaTargetBalconyX = Math.max(
       56,
       Math.min(this.width - 56, g.x - this.catFacing * 28),
@@ -4590,6 +4699,45 @@ export class NightMissionEngine {
       return;
     }
 
+    if (g.kind === 'final-boss') {
+      g.hp = Math.max(0, g.hp - 1);
+      g.hitFlashTimer = 0.28;
+      this.screenBounceY = -6;
+      soundEngine.playJump(false);
+      soundEngine.playSeagullSquawk();
+      this.spawnSparkles(g.x, g.y, '#ffffff', 20);
+      this.spawnSparkles(g.x, g.y, '#ff6b6b', 14);
+
+      if (g.hp > 0) {
+        // Boss survives hit, gets even angrier and darts rapidly to a new side of the screen!
+        const escapeWp = this.pickBossRoamWaypoint(g.x);
+        g.targetX = escapeWp.x;
+        g.targetY = escapeWp.y;
+        const bossRageText =
+          g.hp === 2
+            ? 'КАР-Р?! Хто посмів?! 💢 (Ще 2 удари!)'
+            : 'Я БОС МАЙОРКИ!! Не здамся! 😾💢 (Ще 1 удар!)';
+        this.addFloatingText(g.x, g.y - 46, bossRageText, '#ffd166');
+        return;
+      }
+
+      // Final hit — Mega-Boss Seagull is defeated!
+      g.state = 'fleeing';
+      g.vx = g.x < this.width * 0.5 ? -290 : 290;
+      g.vy = -240;
+      g.facing = g.vx >= 0 ? 1 : -1;
+      soundEngine.playBossDefeat();
+      this.spawnSparkles(g.x, g.y, '#ffd666', 32);
+      this.addFloatingText(
+        this.width * 0.5,
+        g.y - 54,
+        'РЯТУЙТЕ! КІШКА СИЛЬНІША! 🏳️🐦',
+        '#9bf6bd',
+      );
+      this.addProgress(1, g.x, g.y - 24, 'МЕГА-БОСА ПЕРЕМОЖЕНО! 🏆🐾');
+      return;
+    }
+
     g.state = 'fleeing';
     g.vx = g.x < this.width * 0.5 ? -220 : 220;
     g.vy = -165;
@@ -4602,21 +4750,23 @@ export class NightMissionEngine {
     this.spawnSparkles(g.x, g.y, '#ffffff', 16);
     this.spawnSparkles(g.x, g.y, '#ffd166', 12);
 
-    if (g.kind === 'boss-seagull') {
-      this.addProgress(
-        2,
-        g.x,
-        g.y - 28,
-        'Мега-чайка в окулярах тікає! 😎🐾 +2',
-      );
+    const cheers = [
+      'Киш, чайко! Це наш круасан! 🥐🐾 +1',
+      'Мої креветки! Геть на пляж! 🍤😹 +1',
+      'Пухнаста охорона Майорки! 🏝️🐾 +1',
+      'Не чіпай тарілку! Мяу-стрибок! ☀️✨ +1',
+    ];
+    const msg = cheers[this.collected % cheers.length];
+    const lvlTarget = LEVELS[this.levelId].targetItems;
+
+    // Stop regular progress at 13/14 so the 14th point is reserved for the Final Mega-Boss!
+    if (this.collected + 1 >= lvlTarget - 1) {
+      this.collected = lvlTarget - 1;
+      soundEngine.playCollect(this.collected);
+      this.addFloatingText(g.x, g.y - 26, msg, '#ffe494');
+      this.pushHud(true);
+      this.triggerMallorcaFinalBossIntro();
     } else {
-      const cheers = [
-        'Киш, чайко! Це наш круасан! 🥐🐾 +1',
-        'Мої креветки! Геть на пляж! 🍤😹 +1',
-        'Пухнаста охорона Майорки! 🏝️🐾 +1',
-        'Не чіпай тарілку! Мяу-стрибок! ☀️✨ +1',
-      ];
-      const msg = cheers[this.collected % cheers.length];
       this.addProgress(1, g.x, g.y - 26, msg);
     }
   }
@@ -4764,6 +4914,44 @@ export class NightMissionEngine {
       ctx.restore();
     }
 
+    // Epic Cinematic Boss Warning Banner before the Final Mega-Seagull Boss enters!
+    if (this.mallorcaBossIntroTimer > 0) {
+      ctx.save();
+      const pulse = 1 + Math.sin(this.elapsed * 14) * 0.035;
+      const bx = this.width * 0.5;
+      const by = Math.max(185, this.floorY * 0.36);
+      const bw = Math.min(352, this.width - 28);
+      const bh = 104;
+
+      ctx.translate(bx, by);
+      ctx.scale(pulse, pulse);
+
+      const bg = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+      bg.addColorStop(0, 'rgba(136, 18, 36, 0.96)');
+      bg.addColorStop(1, 'rgba(54, 12, 32, 0.96)');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe066';
+      ctx.font = '900 12.5px Nunito, sans-serif';
+      ctx.fillText('⚠️ УВАГА! ФІНАЛЬНИЙ БОС! ⚠️', 0, -24, bw - 24);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 16.5px Comfortaa, Nunito, sans-serif';
+      ctx.fillText('МЕГА-ЧАЙКА: БОС УСІХ ЧАЙОК! 🐦💢', 0, 4, bw - 20);
+
+      ctx.fillStyle = '#ffd6dc';
+      ctx.font = '800 12px Nunito, sans-serif';
+      ctx.fillText('Спіймай люту нахабу 3 рази у польоті! 🐾⚡', 0, 29, bw - 24);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -4787,13 +4975,43 @@ export class NightMissionEngine {
       return;
     }
 
-    // Glowing tap indicator ring around approaching seagulls!
-    if (g.state === 'approaching') {
-      const ringR = (g.kind === 'boss-seagull' ? 38 : 33) + Math.sin(this.elapsed * 9) * 3;
-      ctx.strokeStyle =
-        g.kind === 'boss-seagull'
-          ? 'rgba(255, 136, 76, 0.88)'
-          : 'rgba(255, 236, 138, 0.82)';
+    const isBoss = g.kind === 'final-boss';
+
+    // Boss HP Hearts above the Mega-Seagull Boss (drawn unflipped so hearts never mirror!)
+    if (isBoss && g.state === 'boss-roam') {
+      const aura = ctx.createRadialGradient(0, 0, 10, 0, 0, 68);
+      aura.addColorStop(0, 'rgba(255, 72, 72, 0.36)');
+      aura.addColorStop(1, 'rgba(255, 72, 72, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 68, 0, Math.PI * 2);
+      ctx.fill();
+
+      const ringR = 56 + Math.sin(this.elapsed * 11) * 4;
+      ctx.strokeStyle = 'rgba(255, 92, 92, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Boss title tag & 3 HP hearts
+      ctx.font = '900 11.5px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      let heartsStr = '';
+      for (let h = 0; h < g.maxHp; h++) {
+        heartsStr += h < g.hp ? '❤️' : '🖤';
+      }
+      ctx.fillStyle = 'rgba(42, 10, 22, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(-48, -62, 96, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffe59e';
+      ctx.fillText(`БОС ${heartsStr}`, 0, -47);
+    } else if (g.state === 'approaching') {
+      const ringR = 33 + Math.sin(this.elapsed * 9) * 3;
+      ctx.strokeStyle = 'rgba(255, 236, 138, 0.82)';
       ctx.lineWidth = 2.4;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
@@ -4802,60 +5020,102 @@ export class NightMissionEngine {
       ctx.setLineDash([]);
     }
 
-    ctx.scale(g.facing, 1);
+    const scale = isBoss ? 1.85 : 1;
+    ctx.scale(g.facing * scale, scale);
     if (g.state === 'fleeing') {
-      ctx.rotate(-0.35);
+      ctx.rotate(isBoss ? -0.75 + this.elapsed * 4 : -0.35);
+    }
+
+    if (g.hitFlashTimer > 0) {
+      ctx.globalAlpha = 0.65 + Math.sin(g.hitFlashTimer * 50) * 0.35;
     }
 
     const wingY = Math.sin(g.wingPhase) * 18;
 
     // Back grey-tipped seagull wing
-    ctx.strokeStyle = '#7e93a8';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = isBoss ? '#596a7e' : '#7e93a8';
+    ctx.lineWidth = isBoss ? 6 : 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-4, -4);
-    ctx.quadraticCurveTo(-16, -18 - wingY * 0.7, -30, -8 - wingY);
+    ctx.quadraticCurveTo(-16, -18 - wingY * 0.7, -31, -8 - wingY);
     ctx.stroke();
 
-    // Plump white seagull body & tail
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#cfdbe6';
+    // Plump white seagull body & tail (bigger muscular chest on Final Boss!)
+    ctx.fillStyle = g.hitFlashTimer > 0 ? '#ffe3e3' : '#ffffff';
+    ctx.strokeStyle = isBoss ? '#aebecd' : '#cfdbe6';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(-2, 2, 20, 11, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(-2, 2, isBoss ? 22 : 20, isBoss ? 13 : 11, -0.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // Grey saddle feather patch
-    ctx.fillStyle = '#90a4b8';
+    ctx.fillStyle = isBoss ? '#6d8299' : '#90a4b8';
     ctx.beginPath();
-    ctx.ellipse(-4, -2, 13, 6, -0.1, 0, Math.PI);
+    ctx.ellipse(-4, -2, 13.5, 6.5, -0.1, 0, Math.PI);
     ctx.fill();
 
     // Seagull head
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = g.hitFlashTimer > 0 ? '#ffe3e3' : '#ffffff';
     ctx.beginPath();
-    ctx.arc(16, -5, 9.5, 0, Math.PI * 2);
+    ctx.arc(16, -5, isBoss ? 10.5 : 9.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hooked yellow-orange seagull beak
-    ctx.fillStyle = '#ff9f1c';
-    ctx.beginPath();
-    ctx.moveTo(24, -7);
-    ctx.lineTo(36, -3);
-    ctx.lineTo(24, -1);
-    ctx.closePath();
-    ctx.fill();
+    if (isBoss) {
+      // Tiny golden King-of-Seagulls crown!
+      ctx.fillStyle = '#ffca3a';
+      ctx.strokeStyle = '#b87d00';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, -14);
+      ctx.lineTo(11, -21);
+      ctx.lineTo(14.5, -16.5);
+      ctx.lineTo(17, -22);
+      ctx.lineTo(19.5, -16.5);
+      ctx.lineTo(22.5, -20.5);
+      ctx.lineTo(22, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Cheeky eye OR cool summer sunglasses on Boss Seagull!
-    if (g.kind === 'boss-seagull') {
-      ctx.fillStyle = '#141824';
-      ctx.fillRect(14, -9, 11, 5.5);
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(14, -9, 11, 5.5);
+      // Menacing open screeching hooked beak on Final Boss!
+      ctx.fillStyle = '#ff7b00';
+      ctx.beginPath();
+      ctx.moveTo(24, -8);
+      ctx.lineTo(38, -5);
+      ctx.lineTo(24, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(24, -3);
+      ctx.lineTo(35, 1.5);
+      ctx.lineTo(23, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fierce glowing red-amber eye + thick angry scowling eyebrow!
+      ctx.fillStyle = '#e6192e';
+      ctx.beginPath();
+      ctx.arc(19.5, -6.2, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#18141c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(14.5, -10.5);
+      ctx.lineTo(23.5, -7.2);
+      ctx.stroke();
     } else {
+      // Standard hooked yellow-orange seagull beak & eye
+      ctx.fillStyle = '#ff9f1c';
+      ctx.beginPath();
+      ctx.moveTo(24, -7);
+      ctx.lineTo(36, -3);
+      ctx.lineTo(24, -1);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.fillStyle = '#1a1e2e';
       ctx.beginPath();
       ctx.arc(19, -6.5, 2, 0, Math.PI * 2);
@@ -4869,7 +5129,7 @@ export class NightMissionEngine {
     ctx.moveTo(0, 0);
     ctx.quadraticCurveTo(-10, -14 + wingY * 0.8, -24, -4 + wingY);
     ctx.stroke();
-    ctx.strokeStyle = '#3d4f63';
+    ctx.strokeStyle = isBoss ? '#243040' : '#3d4f63';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(-20, -5 + wingY * 0.9);

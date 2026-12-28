@@ -75,8 +75,11 @@ class CozySoundEngine {
   private currentLevel: LevelId = 1;
   private musicPlaying = false;
   private lastPurrAt = 0;
+  private gestureUnlockBound = false;
 
   constructor() {
+    this.bindGlobalFirstGestureUnlock();
+
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -98,12 +101,43 @@ class CozySoundEngine {
         if (!this.muted && !document.hidden) {
           this.resumeContextIfNeeded();
           if (this.audioMode === 'intro') {
-            this.playMenuElement(true);
+            this.playMenuElement(false);
           } else if (this.audioMode === 'level' && this.musicPlaying && !this.gameplayPaused) {
             this.startLoopTimer();
           }
         }
       });
+      window.addEventListener('focus', () => {
+        if (!this.muted && !document.hidden && this.audioMode === 'intro') {
+          this.playMenuElement(false);
+        }
+      });
+    }
+  }
+
+  /**
+   * Attaches low-level capture listeners from millisecond 0 (even during PreloaderScreen)
+   * so if browser autoplay policy deferred audio, the very first touch/click/key anywhere starts it instantly.
+   */
+  private bindGlobalFirstGestureUnlock(): void {
+    if (typeof window === 'undefined' || this.gestureUnlockBound) return;
+    this.gestureUnlockBound = true;
+
+    const events = ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'click', 'keydown'];
+    const onFirstGesture = () => {
+      this.unlock();
+      if (this.audioMode === 'intro' && !this.muted) {
+        this.playMenuElement(false);
+      }
+      if (this.menuAudio && (!this.menuAudio.paused || this.audioMode !== 'intro')) {
+        for (const ev of events) {
+          window.removeEventListener(ev, onFirstGesture, true);
+        }
+      }
+    };
+
+    for (const ev of events) {
+      window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
     }
   }
 
@@ -117,15 +151,33 @@ class CozySoundEngine {
   private ensureMenuAudio(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
     if (!this.menuAudio) {
-      const audio = new Audio('./assets/indian-jingle-bells.mp3');
+      const existing =
+        typeof document !== 'undefined'
+          ? (document.getElementById('intro-jingle-audio') as HTMLAudioElement | null)
+          : null;
+      const audio = existing ?? new Audio('./assets/indian-jingle-bells.mp3');
       audio.loop = true;
       audio.preload = 'auto';
+      audio.autoplay = true;
+      audio.setAttribute('playsinline', '');
+      audio.setAttribute('webkit-playsinline', '');
       try {
         audio.volume = MENU_TARGET_VOL;
       } catch {
         // Ignore read-only volume on older iOS devices
       }
       audio.muted = this.muted;
+
+      const tryAutoPlayWhenReady = () => {
+        if (this.audioMode === 'intro' && !this.muted && audio.paused) {
+          void audio.play().catch(() => {
+            // Browser requires first user gesture; bindGlobalFirstGestureUnlock handles it
+          });
+        }
+      };
+      audio.addEventListener('canplay', tryAutoPlayWhenReady);
+      audio.addEventListener('loadeddata', tryAutoPlayWhenReady);
+
       this.menuAudio = audio;
     }
     return this.menuAudio;
@@ -260,14 +312,15 @@ class CozySoundEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    const audio = this.ensureMenuAudio();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.muted ? 0 : LEVEL_MASTER_GAIN, now);
     }
-    if (this.menuAudio) {
-      this.menuAudio.muted = this.muted;
-      if (this.muted) this.menuAudio.pause();
+    if (audio) {
+      audio.muted = this.muted;
+      if (this.muted) audio.pause();
     }
     if (this.muted) {
       this.pauseLoopOnly();
@@ -696,6 +749,58 @@ class CozySoundEngine {
     osc.stop(now + 0.28);
 
     this.playBellNote(1046.5, now + 0.04, 0.09, 0.22);
+  }
+
+  /**
+   * Dramatic epic boss-warning fanfare when the Final Mega-Seagull Boss enters on Mallorca!
+   */
+  public playBossWarning(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    // Dramatic low brass/timpani pulses + minor warning motif
+    [0, 0.28, 0.56].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      const freq = idx === 2 ? 220 : 196;
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.86, t + 0.22);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(620, t);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+
+    this.playBellNote(587.33, now + 0.62, 0.14, 0.36);
+    this.playBellNote(698.46, now + 0.76, 0.16, 0.48);
+  }
+
+  /**
+   * Triumphant fanfare burst when Murka defeats the Mega-Seagull Boss!
+   */
+  public playBossDefeat(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || this.muted) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+      this.playBellNote(f, now + idx * 0.065, 0.16, 0.52);
+    });
   }
 
   public playJump(isDouble: boolean): void {

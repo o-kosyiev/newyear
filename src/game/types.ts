@@ -170,7 +170,7 @@ export interface BathTarget {
 
 export interface MallorcaSeagull {
   id: number;
-  kind: 'seagull' | 'boss-seagull' | 'butterfly';
+  kind: 'seagull' | 'final-boss' | 'butterfly';
   x: number;
   y: number;
   startX: number;
@@ -182,9 +182,12 @@ export interface MallorcaSeagull {
   arcHeight: number;
   wingPhase: number;
   facing: 1 | -1;
-  state: 'approaching' | 'fleeing' | 'snatched';
+  state: 'approaching' | 'boss-roam' | 'fleeing' | 'snatched';
   vx: number;
   vy: number;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
 }
 
 export interface CatQuirkProp {
