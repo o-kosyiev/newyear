@@ -144,8 +144,13 @@ export class NightMissionEngine {
   // Finale Christmas tree cutscene state
   private treeX = 500;
   private treeTargetX = 280;
+  private treeShakeTimer = 0;
   private finaleTimer = 0;
-  private finalePhase: 'approach' | 'bat' | 'gift-drop' | 'done' = 'approach';
+  private finalePhase: 'approach' | 'wait-tree-tap' | 'jump-on-tree' | 'gift-drop' | 'done' =
+    'approach';
+  private finaleJumpStartX = 0;
+  private finaleJumpStartY = 0;
+  private finaleGiftTriggered = false;
   private battedGiftX = 0;
   private battedGiftY = 0;
   private battedGiftVx = 0;
@@ -307,10 +312,24 @@ export class NightMissionEngine {
   }
 
   public handlePointerDown(clientX: number, clientY: number): void {
-    if (this.screen !== 'playing' || this.levelEnding) return;
     const rect = this.canvas.getBoundingClientRect();
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
+
+    if (this.screen === 'finale-tree') {
+      if (this.finalePhase === 'wait-tree-tap') {
+        const hitTree =
+          Math.abs(localX - this.treeX) < 135 &&
+          localY >= this.floorY - 300 &&
+          localY <= this.floorY + 35;
+        if (hitTree) {
+          this.triggerCatJumpOntoTree();
+        }
+      }
+      return;
+    }
+
+    if (this.screen !== 'playing' || this.levelEnding) return;
 
     this.isPointerHeld = true;
     this.pointerDownX = localX;
@@ -361,6 +380,10 @@ export class NightMissionEngine {
     } else if (code === 'ArrowRight' || code === 'KeyD') {
       this.keyRight = pressed;
     } else if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+      if (pressed && this.screen === 'finale-tree' && this.finalePhase === 'wait-tree-tap') {
+        this.triggerCatJumpOntoTree();
+        return;
+      }
       this.keyHoldAction = pressed;
       this.isPointerHeld = pressed;
       if (pressed && this.screen === 'playing' && !this.levelEnding) {
@@ -1659,12 +1682,8 @@ export class NightMissionEngine {
 
       if (this.levelId < TOTAL_LEVELS) {
         soundEngine.playLevelClear();
-        this.addFloatingText(
-          this.width * 0.5,
-          this.floorY - 120,
-          'Рівень пройдено! 🎉',
-          '#8bf0be',
-        );
+        const fxY = lvl.mode === 'doodle' ? this.catY - 45 : this.floorY - 120;
+        this.addFloatingText(this.width * 0.5, fxY, 'Рівень пройдено! 🎉', '#8bf0be');
       }
     }
   }
@@ -1676,16 +1695,7 @@ export class NightMissionEngine {
         this.screen = 'level-clear';
         this.callbacks.onLevelClear(this.levelId);
       } else {
-        // After conquering the giant Christmas tree summit in Level 8, transition straight to the interactive 3-tap gift box!
-        if (LEVELS[this.levelId].mode === 'doodle') {
-          this.catX = Math.round(this.width * 0.38);
-          this.catY = this.floorY;
-          this.treeX = Math.round(this.width * 0.72);
-          this.screen = 'gift-box';
-          this.callbacks.onTreeFinaleComplete();
-        } else {
-          this.beginTreeFinaleCutscene();
-        }
+        this.beginTreeFinaleCutscene();
       }
     }
   }
@@ -2003,66 +2013,135 @@ export class NightMissionEngine {
 
     this.catFacing = 1;
     this.treeX = this.width + 130;
-    this.treeTargetX = Math.round(Math.min(this.width * 0.73, this.width - 96));
+    this.treeTargetX = Math.round(Math.min(this.width * 0.69, this.width - 102));
+    this.treeShakeTimer = 0;
     this.finalePhase = 'approach';
     this.finaleTimer = 0;
+    this.finaleGiftTriggered = false;
     this.invulnTimer = 0;
     this.startledTimer = 0;
   }
 
+  private triggerCatJumpOntoTree(): void {
+    if (this.finalePhase !== 'wait-tree-tap') return;
+    this.finalePhase = 'jump-on-tree';
+    this.finaleTimer = 0;
+    this.finaleJumpStartX = this.catX;
+    this.finaleJumpStartY = this.catY;
+    this.finaleGiftTriggered = false;
+    this.onGround = false;
+    this.squashScaleY = 1.24;
+    soundEngine.playJump(true);
+    this.spawnSparkles(this.catX, this.catY - 16, '#ffe5a3', 14);
+  }
+
   private updateTreeFinale(dt: number): void {
     this.finaleTimer += dt;
-
-    if (this.catY < this.floorY) {
-      this.catVy += GRAVITY * dt;
-      this.catY = Math.min(this.floorY, this.catY + this.catVy * dt);
-      if (this.catY >= this.floorY) {
-        this.catVy = 0;
-        this.onGround = true;
-      }
+    if (this.treeShakeTimer > 0) {
+      this.treeShakeTimer = Math.max(0, this.treeShakeTimer - dt);
     }
 
     if (this.finalePhase === 'approach') {
+      if (this.catY < this.floorY) {
+        this.catVy += GRAVITY * dt;
+        this.catY = Math.min(this.floorY, this.catY + this.catVy * dt);
+        if (this.catY >= this.floorY) {
+          this.catVy = 0;
+          this.onGround = true;
+        }
+      }
+
       this.scrollX += 150 * dt;
       this.runAnimTimer += dt * 11;
       this.treeX += (this.treeTargetX - this.treeX) * Math.min(1, dt * 3.4);
 
-      const desiredCatX = this.treeTargetX - 102;
+      const desiredCatX = this.treeTargetX - 114;
       this.catX += (desiredCatX - this.catX) * Math.min(1, dt * 3.2);
 
-      this.battedGiftX = this.treeX - 44;
-      this.battedGiftY = this.floorY - 122;
+      this.battedGiftX = this.treeX - 18;
+      this.battedGiftY = this.floorY - 148;
 
-      if (Math.abs(this.treeX - this.treeTargetX) < 6 && Math.abs(this.catX - desiredCatX) < 8) {
-        this.finalePhase = 'bat';
+      if (Math.abs(this.treeX - this.treeTargetX) < 5 && Math.abs(this.catX - desiredCatX) < 7) {
+        this.treeX = this.treeTargetX;
+        this.catX = desiredCatX;
+        this.catY = this.floorY;
+        this.onGround = true;
+        this.finalePhase = 'wait-tree-tap';
         this.finaleTimer = 0;
-        this.catVy = -330;
-        soundEngine.playTreeBat();
-        this.addFloatingText(this.catX + 10, this.floorY - 125, 'Бац лапкою! 🐾🎁', '#ffe494');
-        this.spawnSparkles(this.battedGiftX, this.battedGiftY, '#ffd666', 28);
       }
-    } else if (this.finalePhase === 'bat') {
-      if (this.finaleTimer > 0.22) {
-        this.finalePhase = 'gift-drop';
-        this.finaleTimer = 0;
-        this.battedGiftVx = -75;
-        this.battedGiftVy = -260;
-        this.battedGiftRot = 0;
-        for (let i = 0; i < 45; i++) {
-          this.particles.push({
-            x: this.treeX - 30 + (Math.random() - 0.5) * 110,
-            y: this.floorY - 150 + (Math.random() - 0.5) * 80,
-            vx: (Math.random() - 0.5) * 240,
-            vy: -120 - Math.random() * 240,
-            size: 4 + Math.random() * 4,
-            color: CONFETTI_PALETTE[i % CONFETTI_PALETTE.length],
-            alpha: 1,
-            life: 0,
-            maxLife: 1.8 + Math.random() * 0.7,
-          });
+    } else if (this.finalePhase === 'wait-tree-tap') {
+      // Cat waits excitedly by the Christmas tree while tree sparkles inviting a tap!
+      this.battedGiftX = this.treeX - 18;
+      this.battedGiftY = this.floorY - 148;
+      if (Math.random() < dt * 10) {
+        this.spawnSparkles(
+          this.treeX + (Math.random() - 0.5) * 90,
+          this.floorY - 60 - Math.random() * 170,
+          '#ffe082',
+          1,
+        );
+      }
+    } else if (this.finalePhase === 'jump-on-tree') {
+      // Animated parabolic leap RIGHT ONTO the Christmas tree branches!
+      const jumpDuration = 0.46;
+      const targetBranchX = this.treeX - 22;
+      const targetBranchY = this.floorY - 134;
+
+      if (this.finaleTimer <= jumpDuration) {
+        const t = this.finaleTimer / jumpDuration;
+        this.catX = this.finaleJumpStartX + (targetBranchX - this.finaleJumpStartX) * t;
+        const linearY = this.finaleJumpStartY + (targetBranchY - this.finaleJumpStartY) * t;
+        const arcLift = Math.sin(t * Math.PI) * 86;
+        this.catY = linearY - arcLift;
+      } else {
+        this.catX = targetBranchX;
+        this.catY = targetBranchY;
+
+        if (!this.finaleGiftTriggered) {
+          this.finaleGiftTriggered = true;
+          this.treeShakeTimer = 0.55;
+          this.screenBounceY = 6;
+          soundEngine.playTreeBat();
+          this.addFloatingText(this.treeX, this.floorY - 225, 'Стриб на ялинку! 🎄🐾', '#ffe494');
+          this.spawnSparkles(this.battedGiftX, this.battedGiftY, '#ffd666', 32);
+          this.spawnSparkles(this.treeX, this.floorY - 135, '#6eeb9d', 18);
+        }
+
+        if (this.finaleTimer >= 0.82) {
+          this.finalePhase = 'gift-drop';
+          this.finaleTimer = 0;
+          // Cat hops gracefully back down to carpet beside the falling gift box
+          this.catVy = -210;
+          this.battedGiftVx = -68;
+          this.battedGiftVy = -250;
+          this.battedGiftRot = 0;
+          for (let i = 0; i < 45; i++) {
+            this.particles.push({
+              x: this.treeX - 20 + (Math.random() - 0.5) * 115,
+              y: this.floorY - 155 + (Math.random() - 0.5) * 85,
+              vx: (Math.random() - 0.5) * 240,
+              vy: -120 - Math.random() * 240,
+              size: 4 + Math.random() * 4,
+              color: CONFETTI_PALETTE[i % CONFETTI_PALETTE.length],
+              alpha: 1,
+              life: 0,
+              maxLife: 1.8 + Math.random() * 0.7,
+            });
+          }
         }
       }
     } else if (this.finalePhase === 'gift-drop') {
+      // Settle cat smoothly back onto carpet
+      if (this.catY < this.floorY) {
+        this.catX += (this.treeTargetX - 108 - this.catX) * Math.min(1, dt * 4);
+        this.catVy += GRAVITY * dt;
+        this.catY = Math.min(this.floorY, this.catY + this.catVy * dt);
+        if (this.catY >= this.floorY) {
+          this.catVy = 0;
+          this.onGround = true;
+        }
+      }
+
       this.battedGiftVy += 980 * dt;
       this.battedGiftX += this.battedGiftVx * dt;
       this.battedGiftY += this.battedGiftVy * dt;
@@ -2082,7 +2161,7 @@ export class NightMissionEngine {
         }
       }
 
-      if (this.finaleTimer >= 1.35) {
+      if (this.finaleTimer >= 1.4) {
         this.finalePhase = 'done';
         this.screen = 'gift-box';
         this.callbacks.onTreeFinaleComplete();
@@ -2841,35 +2920,79 @@ export class NightMissionEngine {
     const assets = getLoadedAssets();
     const treeImg = assets['prop-tree'];
     const giftImg = assets['prop-secret-gift'];
-    const treeW = 215;
-    const treeH = 266;
+    const treeW = 220;
+    const treeH = 272;
+
+    const shakeX =
+      this.treeShakeTimer > 0 ? Math.sin(this.treeShakeTimer * 44) * 8 * this.treeShakeTimer : 0;
+    const drawTreeX = this.treeX + shakeX;
 
     ctx.save();
+    const pulse = this.finalePhase === 'wait-tree-tap' ? 1 + Math.sin(this.elapsed * 5) * 0.12 : 1;
     const aura = ctx.createRadialGradient(
-      this.treeX,
+      drawTreeX,
       this.floorY - treeH * 0.48,
       15,
-      this.treeX,
+      drawTreeX,
       this.floorY - treeH * 0.48,
-      155,
+      160 * pulse,
     );
-    aura.addColorStop(0, 'rgba(255, 214, 108, 0.45)');
-    aura.addColorStop(0.55, 'rgba(255, 174, 72, 0.16)');
+    aura.addColorStop(
+      0,
+      this.finalePhase === 'wait-tree-tap'
+        ? 'rgba(255, 224, 112, 0.65)'
+        : 'rgba(255, 214, 108, 0.45)',
+    );
+    aura.addColorStop(0.55, 'rgba(255, 174, 72, 0.18)');
     aura.addColorStop(1, 'rgba(255, 174, 72, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(this.treeX, this.floorY - treeH * 0.48, 155, 0, Math.PI * 2);
+    ctx.arc(drawTreeX, this.floorY - treeH * 0.48, 160 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
     if (treeImg) {
-      ctx.drawImage(treeImg, this.treeX - treeW / 2, this.floorY - treeH + 8, treeW, treeH);
+      ctx.drawImage(treeImg, drawTreeX - treeW / 2, this.floorY - treeH + 8, treeW, treeH);
+    }
+
+    // Pulsing tap ring & Ukrainian prompt banner during 'wait-tree-tap'
+    if (this.screen === 'finale-tree' && this.finalePhase === 'wait-tree-tap') {
+      const ringR = 54 + Math.sin(this.elapsed * 6) * 7;
+      ctx.strokeStyle = 'rgba(255, 232, 132, 0.88)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(drawTreeX, this.floorY - 135, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const bannerY = Math.max(92, this.floorY - 330);
+      ctx.fillStyle = 'rgba(18, 22, 48, 0.9)';
+      ctx.strokeStyle = 'rgba(255, 218, 130, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(18, bannerY - 24, this.width - 36, 48, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff3c4';
+      ctx.font = '900 14px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        'Тапни на ялинку, щоб стрибнути на неї! 🎄🐾',
+        this.width * 0.5,
+        bannerY + 5,
+        this.width - 52,
+      );
     }
 
     if (this.screen === 'finale-tree' && giftImg) {
       ctx.save();
-      ctx.translate(this.battedGiftX, this.battedGiftY);
+      ctx.translate(this.battedGiftX + shakeX * 0.6, this.battedGiftY);
       ctx.rotate(this.battedGiftRot);
-      const wiggle = this.finalePhase === 'approach' ? Math.sin(this.elapsed * 9) * 0.08 : 0;
+      const wiggle =
+        this.finalePhase === 'approach' || this.finalePhase === 'wait-tree-tap'
+          ? Math.sin(this.elapsed * 9) * 0.1
+          : 0;
       ctx.rotate(wiggle);
       ctx.drawImage(giftImg, -27, -27, 54, 54);
       ctx.restore();
@@ -2895,11 +3018,17 @@ export class NightMissionEngine {
     let poseKey: AssetKey;
     const isFinaleHappy =
       this.screen === 'finale-tree' &&
-      (this.finalePhase === 'bat' || this.finalePhase === 'gift-drop');
+      (this.finalePhase === 'wait-tree-tap' ||
+        (this.finalePhase === 'jump-on-tree' && this.finaleGiftTriggered) ||
+        this.finalePhase === 'gift-drop');
 
     if (isFinaleHappy || this.screen === 'gift-box' || this.screen === 'gift-card') {
       poseKey = `${prefix}-happy`;
-    } else if (!this.onGround || this.startledTimer > 0) {
+    } else if (
+      !this.onGround ||
+      this.startledTimer > 0 ||
+      (this.screen === 'finale-tree' && this.finalePhase === 'jump-on-tree')
+    ) {
       poseKey = `${prefix}-jump`;
     } else {
       const frame = (Math.floor(this.runAnimTimer) % 3) + 1;

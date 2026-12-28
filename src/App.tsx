@@ -173,7 +173,7 @@ export const App: React.FC = () => {
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (screen !== 'playing') return;
+      if (screen !== 'playing' && screen !== 'finale-tree') return;
       e.preventDefault();
       soundEngine.unlock();
       engineRef.current?.handlePointerDown(e.clientX, e.clientY);
