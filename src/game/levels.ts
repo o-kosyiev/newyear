@@ -1,6 +1,7 @@
 import type { LevelDefinition, LevelId } from './types';
 
 export const TOTAL_LEVELS = 8;
+export const KURT_SECRET_LEVEL_ID: LevelId = 9;
 
 export const LEVELS: Record<LevelId, LevelDefinition> = {
   1: {
@@ -191,6 +192,29 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     hasIceAndSnow: false,
     hasFireworks: true,
   },
+  9: {
+    id: 9,
+    mode: 'kurt-bath',
+    biome: 'kurt-bathroom',
+    title: 'Таємна операція Курта: Підступна Лійка',
+    shortLabel: 'Таємний раунд 🚿',
+    chipLabel: '🚿 Секрет Курта',
+    targetItems: 12,
+    progressUnitIcon: '🚿',
+    runSpeed: 0,
+    introTip:
+      'Ексклюзивний раунд Курта! Він сидить на бортику ванни й пильнує піну: щойно лійка від душу виринає з-під води і з неї починає литися вода — швидко тапай по ній лапою!',
+    startHint: 'Тапай по лійці, коли вона виринає з води і з неї ллється вода! 🚿🐾',
+    questTarget: 0,
+    questIcon: '',
+    hasPlatforms: false,
+    hasPillows: false,
+    hasSnowflakes: false,
+    hasStarMagnet: false,
+    hasSantaVacuum: false,
+    hasIceAndSnow: false,
+    hasFireworks: false,
+  },
 };
 
 export const LEVEL_LIST: LevelDefinition[] = [
@@ -217,5 +241,6 @@ export function getLevelZoneName(levelId: LevelId, collected: number): string {
   if (levelId === 5) return `${lvl.shortLabel} • Підкорення ялинки`;
   if (levelId === 6) return `${lvl.shortLabel} • Тихий тигидик`;
   if (levelId === 7) return `${lvl.shortLabel} • Де подарунок?`;
+  if (levelId === 9) return 'Таємний раунд • Ванна Курта 🚿';
   return `${lvl.shortLabel} • Шлях до Ялинки`;
 }

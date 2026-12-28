@@ -10,7 +10,7 @@ import { SoundToggle } from './components/SoundToggle';
 import { StartScreen } from './components/StartScreen';
 import { areAssetsReady, preloadAllAssets } from './game/assets';
 import { NightMissionEngine } from './game/engine';
-import { TOTAL_LEVELS } from './game/levels';
+import { KURT_SECRET_LEVEL_ID, TOTAL_LEVELS } from './game/levels';
 import { loadProgress, saveProgress } from './game/storage';
 import type { CharacterId, GameScreen, HudSnapshot, LevelId } from './game/types';
 
@@ -37,7 +37,6 @@ export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<NightMissionEngine | null>(null);
   const screenRef = useRef<GameScreen>('intro');
-  const menuPointerDownRef = useRef<boolean>(false);
 
   const [assetsReady, setAssetsReady] = useState<boolean>(() => areAssetsReady());
   const [loadPercent, setLoadPercent] = useState<number>(() => (areAssetsReady() ? 100 : 0));
@@ -88,13 +87,15 @@ export const App: React.FC = () => {
       onLevelClear: (lvl) => {
         setCompletedLevel(lvl);
         setPaused(false);
-        const unlockedNext = Math.min(TOTAL_LEVELS, lvl + 1) as LevelId;
-        const updated = saveProgress({
-          maxUnlockedLevel: unlockedNext,
-          selectedLevel: unlockedNext,
-        });
-        setMaxUnlockedLevel(updated.maxUnlockedLevel);
-        setSelectedStartLevel(updated.selectedLevel);
+        if (lvl !== KURT_SECRET_LEVEL_ID) {
+          const unlockedNext = Math.min(TOTAL_LEVELS, lvl + 1) as LevelId;
+          const updated = saveProgress({
+            maxUnlockedLevel: unlockedNext,
+            selectedLevel: unlockedNext,
+          });
+          setMaxUnlockedLevel(updated.maxUnlockedLevel);
+          setSelectedStartLevel(updated.selectedLevel);
+        }
         setScreen('level-clear');
       },
       onEnterTreeFinale: () => {
@@ -150,11 +151,9 @@ export const App: React.FC = () => {
       engine.handleKeyState(e.code, false);
     };
     const onGlobalRelease = () => {
-      menuPointerDownRef.current = false;
       engine.resetActiveInputs();
     };
     const triggerAutoPause = () => {
-      menuPointerDownRef.current = false;
       engine.resetActiveInputs();
       if (screenRef.current === 'playing') {
         engine.setPaused(true);
@@ -198,6 +197,12 @@ export const App: React.FC = () => {
     soundEngine.startMenuMusic();
   }, []);
 
+  const handlePetMenuCat = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.startMenuMusic();
+    soundEngine.playPurr();
+  }, []);
+
   const handleProceedToSelect = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playSelect();
@@ -214,28 +219,44 @@ export const App: React.FC = () => {
     setScreen('intro');
   }, []);
 
-  const handleSelectCharacter = useCallback((id: CharacterId) => {
-    soundEngine.playSelect();
-    soundEngine.startMenuMusic();
-    setSelectedCharacter(id);
-    saveProgress({ selectedCharacter: id });
-    engineRef.current?.setCharacter(id);
-  }, []);
+  const handleSelectCharacter = useCallback(
+    (id: CharacterId) => {
+      soundEngine.playSelect();
+      soundEngine.startMenuMusic();
+      setSelectedCharacter(id);
+      // Kurt's secret round (9) is exclusive to Kurt; reset to unlocked route if switching to Murka!
+      const nextLvl =
+        id === 'murka' && selectedStartLevel === KURT_SECRET_LEVEL_ID
+          ? (Math.min(TOTAL_LEVELS, maxUnlockedLevel) as LevelId)
+          : selectedStartLevel;
+      setSelectedStartLevel(nextLvl);
+      saveProgress({ selectedCharacter: id, selectedLevel: nextLvl });
+      engineRef.current?.setCharacter(id);
+      engineRef.current?.setPreviewLevel(nextLvl);
+    },
+    [maxUnlockedLevel, selectedStartLevel],
+  );
 
   const handleSelectLevel = useCallback(
     (lvl: LevelId) => {
-      if (lvl > maxUnlockedLevel) return;
+      const isKurtSecret = lvl === KURT_SECRET_LEVEL_ID && selectedCharacter === 'kurt';
+      if (!isKurtSecret && lvl > maxUnlockedLevel) return;
       soundEngine.playSelect();
       soundEngine.startMenuMusic();
       setSelectedStartLevel(lvl);
       saveProgress({ selectedLevel: lvl });
       engineRef.current?.setPreviewLevel(lvl);
     },
-    [maxUnlockedLevel],
+    [maxUnlockedLevel, selectedCharacter],
   );
 
   const handleStartMission = useCallback(() => {
-    const startLvl = Math.min(selectedStartLevel, maxUnlockedLevel) as LevelId;
+    const isKurtSecret =
+      selectedStartLevel === KURT_SECRET_LEVEL_ID && selectedCharacter === 'kurt';
+    const startLvl = isKurtSecret
+      ? KURT_SECRET_LEVEL_ID
+      : (Math.min(selectedStartLevel, maxUnlockedLevel) as LevelId);
+
     soundEngine.unlock();
     soundEngine.startMusic(startLvl);
     setPaused(false);
@@ -248,14 +269,51 @@ export const App: React.FC = () => {
 
   const handleContinueNextLevel = useCallback(() => {
     soundEngine.unlock();
-    const nextLvl = Math.min(TOTAL_LEVELS, completedLevel + 1) as LevelId;
+    const nextLvl =
+      completedLevel === KURT_SECRET_LEVEL_ID
+        ? ((maxUnlockedLevel >= 2 ? 2 : 1) as LevelId)
+        : (Math.min(TOTAL_LEVELS, completedLevel + 1) as LevelId);
     soundEngine.setLevelMood(nextLvl);
     setPaused(false);
     setActiveLevel(nextLvl);
+    setSelectedStartLevel(nextLvl);
     saveProgress({ selectedLevel: nextLvl });
     engineRef.current?.startLevel(nextLvl);
     setScreen('playing');
+  }, [completedLevel, maxUnlockedLevel]);
+
+  const handleReplayCompletedLevel = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.setLevelMood(completedLevel);
+    setPaused(false);
+    setActiveLevel(completedLevel);
+    engineRef.current?.startLevel(completedLevel);
+    setScreen('playing');
   }, [completedLevel]);
+
+  const handleLaunchKurtSecretRound = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.setLevelMood(KURT_SECRET_LEVEL_ID);
+    setPaused(false);
+    setSelectedCharacter('kurt');
+    setActiveLevel(KURT_SECRET_LEVEL_ID);
+    engineRef.current?.setCharacter('kurt');
+    engineRef.current?.startLevel(KURT_SECRET_LEVEL_ID);
+    setScreen('playing');
+  }, []);
+
+  const handleReplayFinalLevel = useCallback(() => {
+    const finalLvl = TOTAL_LEVELS as LevelId;
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.startMusic(finalLvl);
+    setPaused(false);
+    setActiveLevel(finalLvl);
+    engineRef.current?.startLevel(finalLvl);
+    setScreen('playing');
+  }, []);
 
   const handlePauseGame = useCallback(() => {
     if (screen !== 'playing') return;
@@ -316,19 +374,6 @@ export const App: React.FC = () => {
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (screen === 'select' || screen === 'intro') {
-        const targetEl = e.target as HTMLElement | null;
-        if (!targetEl?.closest('button')) {
-          menuPointerDownRef.current = true;
-          const petted = engineRef.current?.handleMenuPointer(e.clientX, e.clientY, false);
-          if (petted) {
-            soundEngine.unlock();
-            soundEngine.startMenuMusic();
-          }
-        }
-        return;
-      }
-
       if (paused) return;
       if (screen !== 'playing' && screen !== 'finale-tree') return;
       const targetEl = e.target as HTMLElement | null;
@@ -343,10 +388,6 @@ export const App: React.FC = () => {
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if ((screen === 'select' || screen === 'intro') && menuPointerDownRef.current) {
-        engineRef.current?.handleMenuPointer(e.clientX, e.clientY, true);
-        return;
-      }
       if (paused || screen !== 'playing') return;
       engineRef.current?.handlePointerMove(e.clientX);
     },
@@ -354,7 +395,6 @@ export const App: React.FC = () => {
   );
 
   const handlePointerUp = useCallback(() => {
-    menuPointerDownRef.current = false;
     engineRef.current?.handlePointerUp();
   }, []);
 
@@ -397,6 +437,7 @@ export const App: React.FC = () => {
           maxUnlockedLevel={maxUnlockedLevel}
           onSelectCharacter={handleSelectCharacter}
           onSelectLevel={handleSelectLevel}
+          onPetCat={handlePetMenuCat}
           onBackToIntro={handleBackToIntro}
           onStartMission={handleStartMission}
         />
@@ -418,7 +459,10 @@ export const App: React.FC = () => {
         <LevelTransitionModal
           completedLevel={completedLevel}
           character={selectedCharacter}
+          maxUnlockedLevel={maxUnlockedLevel}
           onContinue={handleContinueNextLevel}
+          onReplayLevel={handleReplayCompletedLevel}
+          onPlayKurtSecret={handleLaunchKurtSecretRound}
         />
       )}
 
@@ -427,6 +471,7 @@ export const App: React.FC = () => {
           stage={screen}
           character={selectedCharacter}
           onGiftOpened={handleGiftOpened}
+          onReplayFinalLevel={handleReplayFinalLevel}
           onPlayOtherCat={handlePlayOtherCat}
         />
       )}

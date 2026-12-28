@@ -14,8 +14,8 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
     id: 'kurt',
     name: 'Курт',
     description:
-      'Скидає Лего з полиць, б’є лапою лійку душу й тікає на холодильник від дзвінка',
-    perkBadge: '🧱 Скидає Лего • Вищий стрибок',
+      'Скидає Лего з полиць, тікає на холодильник від дзвінка й воює з лійкою у ванні',
+    perkBadge: '🧱 Скидає Лего • 🚿 Секрет у ванні',
     sparkleColor: '#ffd470',
     accentColor: '#ffab40',
   },

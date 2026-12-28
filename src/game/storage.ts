@@ -1,4 +1,4 @@
-import { TOTAL_LEVELS } from './levels';
+import { KURT_SECRET_LEVEL_ID, TOTAL_LEVELS } from './levels';
 import type { CharacterId, LevelId } from './types';
 
 const STORAGE_KEY = 'nichna_misiya_2027_progress_v1';
@@ -47,6 +47,13 @@ function checkUrlReset(): void {
   }
 }
 
+function clampSelectedLevel(val: unknown, maxAllowed: LevelId, char: CharacterId): LevelId {
+  if (val === KURT_SECRET_LEVEL_ID && char === 'kurt') {
+    return KURT_SECRET_LEVEL_ID;
+  }
+  return clampLevel(val, maxAllowed);
+}
+
 function readRawStored(): PersistedProgress {
   if (typeof window === 'undefined') return { ...DEFAULT_PROGRESS };
   checkUrlReset();
@@ -57,7 +64,11 @@ function readRawStored(): PersistedProgress {
     const maxUnlockedLevel = clampLevel(parsed.maxUnlockedLevel, TOTAL_LEVELS as LevelId);
     const selectedCharacter: CharacterId =
       parsed.selectedCharacter === 'kurt' ? 'kurt' : 'murka';
-    const selectedLevel = clampLevel(parsed.selectedLevel, maxUnlockedLevel);
+    const selectedLevel = clampSelectedLevel(
+      parsed.selectedLevel,
+      maxUnlockedLevel,
+      selectedCharacter,
+    );
     const muted = Boolean(parsed.muted);
     return {
       maxUnlockedLevel,
@@ -100,15 +111,15 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
 
   const nextSelectedLevel =
     patch.selectedLevel !== undefined
-      ? clampLevel(patch.selectedLevel, effectiveMax)
-      : clampLevel(currentStored.selectedLevel, effectiveMax);
+      ? clampSelectedLevel(patch.selectedLevel, effectiveMax, nextSelectedChar)
+      : clampSelectedLevel(currentStored.selectedLevel, effectiveMax, nextSelectedChar);
 
   const nextMuted = patch.muted !== undefined ? patch.muted : currentStored.muted;
 
   const toStore: PersistedProgress = {
     maxUnlockedLevel: nextMaxUnlocked,
     selectedCharacter: nextSelectedChar,
-    selectedLevel: clampLevel(nextSelectedLevel, nextMaxUnlocked),
+    selectedLevel: clampSelectedLevel(nextSelectedLevel, nextMaxUnlocked, nextSelectedChar),
     muted: nextMuted,
   };
 

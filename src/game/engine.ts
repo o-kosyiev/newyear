@@ -4,6 +4,7 @@ import { CHARACTERS } from './characters';
 import { getLevelZoneName, LEVELS, TOTAL_LEVELS } from './levels';
 import { CozyRoomRenderer } from './roomRenderer';
 import type {
+  BathTarget,
   BuddyCameo,
   CatQuirkProp,
   CharacterId,
@@ -91,10 +92,6 @@ export class NightMissionEngine {
   private previewLevelId: LevelId = 1;
   private levelId: LevelId = 1;
 
-  // Menu cat petting state
-  private menuPetTimer = 0;
-  private lastMenuPetFxAt = 0;
-
   // World & camera
   private scrollX = 0;
   private screenBounceY = 0;
@@ -164,6 +161,15 @@ export class NightMissionEngine {
   private doodleTreatsCount = 0;
   private doodleBuddySpawned = false;
   private doodlePineNibbles = 0;
+
+  // Level 9 Kurt's Secret Bathtub Round ("🚿 Таємна операція Курта: Підступна Лійка") state
+  private bathTargets: BathTarget[] = [];
+  private bathSpawnTimer = 0.35;
+  private kurtRimX = 120;
+  private kurtTargetRimX = 120;
+  private kurtSwatTimer = 0;
+  private kurtSwatX = 0;
+  private kurtSwatY = 0;
 
   // Level progress, combos, quests & powerups
   private collected = 0;
@@ -289,56 +295,11 @@ export class NightMissionEngine {
     return this.paused;
   }
 
-  /**
-   * Interactive petting on the Character Select / Intro screens:
-   * tapping or rubbing over the walking cat triggers purring, hearts, and happy squishes!
-   */
-  public handleMenuPointer(clientX: number, clientY: number, isStroke: boolean): boolean {
-    if (this.screen !== 'select' && this.screen !== 'intro') return false;
-    const rect = this.canvas.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
-
-    if (
-      Math.abs(localX - this.catX) < 84 &&
-      localY >= this.catY - 106 &&
-      localY <= this.catY + 26
-    ) {
-      this.menuPetTimer = 1.75;
-      soundEngine.playPurr();
-      if (!isStroke || this.elapsed - this.lastMenuPetFxAt > 0.44) {
-        this.lastMenuPetFxAt = this.elapsed;
-        this.squashScaleY = 0.87;
-        const catProfile = CHARACTERS[this.character];
-        this.spawnSparkles(
-          this.catX + (Math.random() - 0.5) * 38,
-          this.catY - 52,
-          catProfile.sparkleColor,
-          11,
-        );
-        const phrases =
-          this.character === 'murka'
-            ? ['Мур-мур-мур… 💛', 'Пухнастий мурчик! 🐾💛', 'Мурка муркоче… ✨']
-            : ['Пурр-мурр… 💛', 'Начальник задоволений! 🐾💛', 'Курт муркоче… ✨'];
-        const msg = phrases[Math.floor(Math.random() * phrases.length)];
-        this.addFloatingText(
-          this.catX + (Math.random() - 0.5) * 24,
-          this.catY - 88,
-          msg,
-          '#ffe699',
-        );
-      }
-      return true;
-    }
-    return false;
-  }
-
   public setScreen(screen: GameScreen): void {
     this.screen = screen;
     this.paused = false;
     if (screen === 'select' || screen === 'intro') {
       this.levelId = screen === 'intro' ? 1 : this.previewLevelId;
-      this.menuPetTimer = 0;
       this.clearEntities();
       this.catX = Math.round(this.width * 0.5);
       this.catY = this.floorY;
@@ -353,7 +314,6 @@ export class NightMissionEngine {
     this.levelId = levelId;
     this.screen = 'playing';
     this.paused = false;
-    this.menuPetTimer = 0;
     this.collected = 0;
     this.questDone = 0;
     this.comboCount = 0;
@@ -398,6 +358,8 @@ export class NightMissionEngine {
       this.initShellLevel();
     } else if (lvl.mode === 'doodle') {
       this.initDoodleLevel();
+    } else if (lvl.mode === 'kurt-bath') {
+      this.initKurtBathLevel();
     } else {
       this.catX = Math.round(Math.min(106, this.width * 0.24));
       this.catY = this.floorY;
@@ -454,6 +416,8 @@ export class NightMissionEngine {
       if (this.hintVisibleTimer > 1.5) this.hintVisibleTimer = 1.5;
     } else if (mode === 'shell') {
       this.handleShellTap(localX, localY);
+    } else if (mode === 'kurt-bath') {
+      this.handleKurtBathTap(localX, localY);
     } else if (mode === 'stealth') {
       if (this.hintVisibleTimer > 1.8) this.hintVisibleTimer = 1.8;
     } else {
@@ -512,18 +476,34 @@ export class NightMissionEngine {
           this.catVy = -410;
           this.onGround = false;
           soundEngine.playJump(false);
+        } else if (mode === 'kurt-bath') {
+          const activeSpray = this.bathTargets.find(
+            (t) => t.kind === 'showerhead' && t.phase === 'spraying',
+          );
+          if (activeSpray) {
+            this.swatBathTarget(activeSpray);
+          }
         }
       }
     } else if (
       pressed &&
       this.screen === 'playing' &&
-      LEVELS[this.levelId].mode === 'shell' &&
       (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')
     ) {
       const idx = Number(code.replace('Digit', '')) - 1;
-      const targetBox = this.shellBoxes.find((b) => b.slotIndex === idx);
-      if (targetBox) {
-        this.pickShellBox(targetBox);
+      const mode = LEVELS[this.levelId].mode;
+      if (mode === 'shell') {
+        const targetBox = this.shellBoxes.find((b) => b.slotIndex === idx);
+        if (targetBox) {
+          this.pickShellBox(targetBox);
+        }
+      } else if (mode === 'kurt-bath') {
+        const target = this.bathTargets.find(
+          (t) => t.slotIndex === idx && t.phase === 'spraying',
+        );
+        if (target) {
+          this.swatBathTarget(target);
+        }
       }
     }
   }
@@ -541,6 +521,7 @@ export class NightMissionEngine {
     this.buddyCameos.length = 0;
     this.doodleBranches.length = 0;
     this.shellBoxes.length = 0;
+    this.bathTargets.length = 0;
     this.particles.length = 0;
     this.floatingTexts.length = 0;
   }
@@ -558,16 +539,11 @@ export class NightMissionEngine {
     this.updateParticlesAndTexts(dt);
 
     if (this.screen === 'select' || this.screen === 'intro') {
-      if (this.menuPetTimer > 0) {
-        this.menuPetTimer = Math.max(0, this.menuPetTimer - dt);
-        this.squashScaleY = 1 + Math.sin(this.elapsed * 15) * 0.045;
-      } else {
-        const previewMode = LEVELS[this.levelId].mode;
-        if (previewMode === 'runner' || previewMode === 'stealth') {
-          this.scrollX += 42 * dt;
-        }
-        this.runAnimTimer += dt * 7.5;
+      const previewMode = LEVELS[this.levelId].mode;
+      if (previewMode === 'runner' || previewMode === 'stealth') {
+        this.scrollX += 42 * dt;
       }
+      this.runAnimTimer += dt * 7.5;
       this.catX = Math.round(this.width * 0.5);
       this.catY = this.floorY;
       return;
@@ -615,6 +591,8 @@ export class NightMissionEngine {
       this.updateShellMode(dt);
     } else if (mode === 'doodle') {
       this.updateDoodleMode(dt);
+    } else if (mode === 'kurt-bath') {
+      this.updateKurtBathMode(dt);
     } else {
       this.updateRunnerMode(dt);
     }
@@ -1644,14 +1622,13 @@ export class NightMissionEngine {
 
       prop.x -= speed * dt;
 
-      if (prop.kind === 'shower-head' || prop.kind === 'chew-tree') {
-        const idleSway = prop.kind === 'shower-head' ? Math.sin(this.elapsed * 2.5 + prop.id) * 0.08 : 0;
+      if (prop.kind === 'chew-tree') {
         if (Math.abs(prop.swingVel) > 0.02 || Math.abs(prop.swingAngle) > 0.005) {
           prop.swingVel += -45 * prop.swingAngle * dt;
           prop.swingVel *= Math.pow(0.09, dt);
           prop.swingAngle += prop.swingVel * dt;
         } else {
-          prop.swingAngle = idleSway;
+          prop.swingAngle = 0;
         }
       }
 
@@ -1699,21 +1676,6 @@ export class NightMissionEngine {
             this.character === 'kurt'
               ? 'Бамс! Лего з полиці! 🧱🐾 +1'
               : 'Оп! Змахнула Лего хвостом! 🧱😸 +1',
-          );
-        }
-      } else if (prop.kind === 'shower-head' && !prop.triggered) {
-        if (Math.hypot(catCenterX - prop.x, catCenterY - prop.y) < 50) {
-          prop.triggered = true;
-          prop.swingVel = 13.5;
-          soundEngine.playShowerBat();
-          this.spawnSparkles(prop.x, prop.y + 8, '#9be4ff', 18);
-          this.addProgress(
-            1,
-            prop.x,
-            prop.y - 26,
-            this.character === 'kurt'
-              ? 'Бемц лапою по лійці душу! 🚿🐾 +1'
-              : 'Тиць лапкою по лійці! 🚿😸 +1',
           );
         }
       } else if (prop.kind === 'chew-tree' && !prop.triggered) {
@@ -2051,10 +2013,12 @@ export class NightMissionEngine {
       this.ornaments.length = 0;
       this.fallingItems = this.fallingItems.filter((f) => f.kind !== 'ornament-hazard');
 
-      if (this.levelId < TOTAL_LEVELS) {
+      if (this.levelId !== TOTAL_LEVELS) {
         soundEngine.playLevelClear();
         const fxY = lvl.mode === 'doodle' ? this.catY - 45 : this.floorY - 120;
-        this.addFloatingText(this.width * 0.5, fxY, 'Рівень пройдено! 🎉', '#8bf0be');
+        const clearMsg =
+          lvl.mode === 'kurt-bath' ? 'Лійку переможено! 🚿🏆' : 'Рівень пройдено! 🎉';
+        this.addFloatingText(this.width * 0.5, fxY, clearMsg, '#8bf0be');
       }
     }
   }
@@ -2062,7 +2026,7 @@ export class NightMissionEngine {
   private advanceLevelEnding(dt: number): void {
     this.levelEndTimer -= dt;
     if (this.levelEndTimer <= 0) {
-      if (this.levelId < TOTAL_LEVELS) {
+      if (this.levelId !== TOTAL_LEVELS) {
         this.screen = 'level-clear';
         this.callbacks.onLevelClear(this.levelId);
       } else {
@@ -2285,18 +2249,6 @@ export class NightMissionEngine {
       this.pushCollectible('treat', fridgeX + 26, this.floorY - fridgeH - 28);
       this.pushCollectible('tangerine', fridgeX + 68, this.floorY - fridgeH - 28);
       this.nextSpawnX = fridgeX + fridgeW + 165;
-      return;
-    }
-
-    // Level 1 (hallway/bathroom) & occasional Level 8: Kurt's hanging showerhead punching-bag!
-    if (
-      (this.levelId === 1 && this.wavesSpawned % 4 === 3) ||
-      (this.levelId === 8 && this.wavesSpawned === 4)
-    ) {
-      this.spawnQuirkProp('shower-head', startX + 70, this.floorY - 114, 38, 48);
-      const span = this.spawnRandomTreatPattern(startX + 135, this.floorY);
-      this.maybeSpawnRunnerBuddyCameo(startX + 200);
-      this.nextSpawnX = startX + 150 + span + 105;
       return;
     }
 
@@ -2813,6 +2765,13 @@ export class NightMissionEngine {
       return;
     }
 
+    if (this.screen === 'playing' && mode === 'kurt-bath') {
+      this.renderKurtBathScene(ctx);
+      this.renderParticlesAndTexts(ctx);
+      ctx.restore();
+      return;
+    }
+
     // Standard Runner / Catcher / Select / Finale rendering
     this.renderBuddyCameos(ctx);
     if (this.screen === 'playing' && mode === 'catcher') {
@@ -2836,9 +2795,13 @@ export class NightMissionEngine {
       this.renderTreeFinaleProps(ctx);
     }
 
-    this.renderCat(ctx);
-    if (this.screen === 'select') {
-      this.renderMenuPetPrompt(ctx);
+    // Hide background canvas cat on menu overlays and level-clear modal (those render foreground cat portraits)
+    if (
+      this.screen !== 'select' &&
+      this.screen !== 'intro' &&
+      this.screen !== 'level-clear'
+    ) {
+      this.renderCat(ctx);
     }
     this.renderParticlesAndTexts(ctx);
 
@@ -2923,32 +2886,30 @@ export class NightMissionEngine {
       }
     }
 
-    // Buddy Cat Cameo sitting quietly on a plush pouf beside Viktoriia's armchair!
+    // Buddy Cat Cameo perched cozily right on Viktoriia's plush emerald armchair armrest!
     const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
     const buddyImg = assets[`${buddyId}-innocent`];
-    const poufX = Math.min(this.width - 42, vikX + 104);
-    const poufY = vikFloorY + 6;
+    const armX = vikX + 57;
+    const armY = vikFloorY - 93;
     ctx.save();
-    ctx.fillStyle = '#6c2438';
+    // Soft contact shadow directly on the green armchair armrest
+    ctx.fillStyle = 'rgba(8, 16, 14, 0.36)';
     ctx.beginPath();
-    ctx.roundRect(poufX - 28, poufY - 16, 56, 18, 9);
+    ctx.ellipse(armX, armY - 3, 18, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 214, 130, 0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     if (buddyImg) {
-      ctx.drawImage(buddyImg, poufX - 26, poufY - 70, 52, 58);
+      ctx.drawImage(buddyImg, armX - 25, armY - 54, 50, 56);
     }
     if (this.stealthState === 'stirring') {
       ctx.fillStyle = '#ffe59e';
       ctx.font = '800 11px Nunito, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Тссс! 🤫', poufX, poufY - 74);
+      ctx.fillText('Тссс! 🤫', armX + 4, armY - 58);
     } else if (this.stealthState === 'looking') {
-      ctx.strokeStyle = 'rgba(255, 228, 118, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 228, 118, 0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(poufX, poufY - 72, 12, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(armX, armY - 56, 11.5, 3.3, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -3598,15 +3559,13 @@ export class NightMissionEngine {
     const prefix = this.character;
 
     let poseKey: AssetKey;
-    const isMenuPurring =
-      (this.screen === 'select' || this.screen === 'intro') && this.menuPetTimer > 0;
     const isFinaleHappy =
       this.screen === 'finale-tree' &&
       (this.finalePhase === 'wait-tree-tap' ||
         (this.finalePhase === 'jump-on-tree' && this.finaleGiftTriggered) ||
         this.finalePhase === 'gift-drop');
 
-    if (isMenuPurring || isFinaleHappy || this.screen === 'gift-box' || this.screen === 'gift-card') {
+    if (isFinaleHappy || this.screen === 'gift-box' || this.screen === 'gift-card') {
       poseKey = `${prefix}-happy`;
     } else if (
       !this.onGround ||
@@ -3672,25 +3631,6 @@ export class NightMissionEngine {
       }
     }
     return this.floorY;
-  }
-
-  private renderMenuPetPrompt(ctx: CanvasRenderingContext2D): void {
-    const promptY = this.floorY - 96;
-    ctx.save();
-    if (this.menuPetTimer > 0) {
-      const heartFloat = Math.sin(this.elapsed * 8) * 4;
-      ctx.font = '800 13px Nunito, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffe59e';
-      ctx.fillText('💛 Мур-мур-мур… 💛', this.catX, promptY + heartFloat);
-    } else {
-      ctx.globalAlpha = 0.72 + Math.sin(this.elapsed * 3) * 0.16;
-      ctx.font = '700 11.5px Nunito, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255, 232, 178, 0.92)';
-      ctx.fillText('✨ Погладь котика пальцем 🐾', this.catX, promptY);
-    }
-    ctx.restore();
   }
 
   private renderCatcherBuddy(ctx: CanvasRenderingContext2D): void {
@@ -3831,41 +3771,6 @@ export class NightMissionEngine {
         ctx.translate(prop.x, prop.y);
         ctx.rotate(prop.rot);
         this.drawMiniLegoFigure(ctx, 0, 0, prop.colorVariant);
-      } else if (prop.kind === 'shower-head') {
-        // Flexible chrome shower hose hanging from top + shiny showerhead!
-        const anchorY = Math.max(36, prop.y - 115);
-        ctx.translate(prop.x, anchorY);
-        ctx.rotate(prop.swingAngle);
-        const hoseLen = prop.y - anchorY;
-
-        ctx.strokeStyle = '#c8d8ea';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(8, hoseLen * 0.5, 0, hoseLen);
-        ctx.stroke();
-
-        // Chrome showerhead nozzle
-        ctx.fillStyle = '#eef5fc';
-        ctx.strokeStyle = '#7e96b2';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.roundRect(-7, hoseLen - 6, 14, 18, 5);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#9db4ce';
-        ctx.beginPath();
-        ctx.ellipse(2, hoseLen + 14, 13, 8, 0.25, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Tiny sparkling water droplets
-        ctx.fillStyle = '#9be4ff';
-        ctx.beginPath();
-        ctx.arc(-4, hoseLen + 25 + Math.sin(this.elapsed * 8) * 3, 2.2, 0, Math.PI * 2);
-        ctx.arc(6, hoseLen + 29 + Math.cos(this.elapsed * 8) * 3, 2, 0, Math.PI * 2);
-        ctx.fill();
       } else if (prop.kind === 'chew-tree') {
         ctx.translate(prop.x, prop.y);
         ctx.rotate(prop.swingAngle * 0.45);
@@ -3935,6 +3840,432 @@ export class NightMissionEngine {
     ctx.arc(-6, -20, 2.5, 0, Math.PI * 2);
     ctx.arc(7, -26, 2.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // LEVEL 9: KURT'S SECRET BATHTUB ROUND ("🚿 Підступна Лійка у ванні!")
+  // ============================================================================
+  private getBathWaterY(): number {
+    return Math.round(this.floorY - 38);
+  }
+
+  private getBathSlotX(slotIndex: number): number {
+    const tubInnerLeft = 58;
+    const tubInnerRight = this.width - 58;
+    const span = Math.max(160, tubInnerRight - tubInnerLeft);
+    return Math.round(tubInnerLeft + (span * slotIndex) / 3);
+  }
+
+  private initKurtBathLevel(): void {
+    this.character = 'kurt';
+    this.bathTargets.length = 0;
+    this.bathSpawnTimer = 0.28;
+    this.kurtRimX = Math.round(this.width * 0.24);
+    this.kurtTargetRimX = this.kurtRimX;
+    this.kurtSwatTimer = 0;
+    this.catFacing = 1;
+  }
+
+  private spawnNextBathTarget(): void {
+    const occupied = new Set(this.bathTargets.map((t) => t.slotIndex));
+    const freeSlots: number[] = [];
+    for (let s = 0; s < 4; s++) {
+      if (!occupied.has(s)) freeSlots.push(s);
+    }
+    if (freeSlots.length === 0) return;
+
+    const slot = freeSlots[Math.floor(Math.random() * freeSlots.length)];
+    const hasShowerActive = this.bathTargets.some((t) => t.kind === 'showerhead');
+    const kind: BathTarget['kind'] =
+      hasShowerActive && Math.random() < 0.35 ? 'ducky' : 'showerhead';
+
+    const speedUp = Math.min(0.32, this.collected * 0.025);
+    const sprayDuration = kind === 'showerhead' ? 1.42 - speedUp : 1.5;
+
+    this.bathTargets.push({
+      id: this.nextEntityId++,
+      slotIndex: slot,
+      kind,
+      x: this.getBathSlotX(slot),
+      waterY: this.getBathWaterY(),
+      phase: 'bubbling',
+      timer: 0,
+      duration: sprayDuration,
+      popProgress: 0,
+      tiltDir: slot < 2 ? 1 : -1,
+      hitAngle: 0,
+    });
+  }
+
+  private updateKurtBathMode(dt: number): void {
+    if (this.levelEnding) {
+      this.advanceLevelEnding(dt);
+      return;
+    }
+
+    if (this.kurtSwatTimer > 0) {
+      this.kurtSwatTimer = Math.max(0, this.kurtSwatTimer - dt);
+    }
+
+    // Smoothly move Kurt along the porcelain bathtub rim
+    this.kurtRimX += (this.kurtTargetRimX - this.kurtRimX) * Math.min(1, dt * 13);
+
+    this.bathSpawnTimer -= dt;
+    if (this.bathSpawnTimer <= 0) {
+      const maxConcurrent = this.collected >= 5 ? 2 : 1;
+      if (this.bathTargets.length < maxConcurrent) {
+        this.spawnNextBathTarget();
+      }
+      this.bathSpawnTimer = this.collected >= 7 ? 0.52 : 0.72;
+    }
+
+    for (const t of this.bathTargets) {
+      t.x = this.getBathSlotX(t.slotIndex);
+      t.waterY = this.getBathWaterY();
+      t.timer += dt;
+
+      if (t.phase === 'bubbling') {
+        if (Math.random() < dt * 12) {
+          this.spawnSparkles(t.x + (Math.random() - 0.5) * 26, t.waterY - 4, '#bfefff', 1);
+        }
+        if (t.timer >= 0.46) {
+          t.phase = 'spraying';
+          t.timer = 0;
+          if (t.kind === 'showerhead' && this.kurtSwatTimer <= 0) {
+            this.catFacing = t.x >= this.kurtRimX ? 1 : -1;
+          }
+        }
+      } else if (t.phase === 'spraying') {
+        t.popProgress = Math.min(1, t.popProgress + dt * 7.5);
+        // Continuous water droplets pouring out of the active showerhead!
+        if (t.kind === 'showerhead' && Math.random() < dt * 24) {
+          const nozzleX = t.x + t.tiltDir * 14;
+          const nozzleY = t.waterY - 68 * t.popProgress;
+          this.particles.push({
+            x: nozzleX + (Math.random() - 0.5) * 14,
+            y: nozzleY,
+            vx: t.tiltDir * (45 + Math.random() * 85),
+            vy: -135 - Math.random() * 95,
+            size: 2.2 + Math.random() * 2.4,
+            color: Math.random() < 0.5 ? '#8be8ff' : '#e6fbff',
+            alpha: 0.92,
+            life: 0,
+            maxLife: 0.48,
+          });
+        }
+        if (t.timer >= t.duration) {
+          t.phase = 'submerging';
+          t.timer = 0;
+          if (t.kind === 'showerhead') {
+            this.addFloatingText(t.x, t.waterY - 56, 'Пшш! Сховалась під воду 💦', '#a8ecff');
+          }
+        }
+      } else if (t.phase === 'submerging') {
+        t.popProgress = Math.max(0, t.popProgress - dt * 5.2);
+      } else if (t.phase === 'hit-sink') {
+        t.hitAngle += t.tiltDir * 14 * dt;
+        t.popProgress = Math.max(0, t.popProgress - dt * 4.5);
+      }
+    }
+
+    compactInPlace(
+      this.bathTargets,
+      (t) =>
+        !(
+          (t.phase === 'submerging' || t.phase === 'hit-sink') &&
+          t.popProgress <= 0.01
+        ),
+    );
+  }
+
+  private handleKurtBathTap(localX: number, localY: number): void {
+    let bestTarget: BathTarget | null = null;
+    let bestDist = 78;
+
+    for (const t of this.bathTargets) {
+      if (t.phase !== 'spraying' && !(t.phase === 'bubbling' && t.timer > 0.34)) continue;
+      const headY = t.waterY - 58 * Math.max(0.4, t.popProgress);
+      const d = Math.hypot(localX - t.x, localY - headY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = t;
+      }
+    }
+
+    if (bestTarget) {
+      this.swatBathTarget(bestTarget);
+    } else {
+      // Playful paw splash on the bathwater if Kurt swipes empty foam!
+      const waterY = this.getBathWaterY();
+      if (Math.abs(localY - waterY) < 75) {
+        this.catFacing = localX >= this.kurtRimX ? 1 : -1;
+        this.kurtTargetRimX = Math.max(54, Math.min(this.width - 54, localX - this.catFacing * 36));
+        this.kurtSwatTimer = 0.22;
+        this.kurtSwatX = localX;
+        this.kurtSwatY = waterY - 12;
+        this.spawnSparkles(localX, waterY - 6, '#d6f6ff', 7);
+      }
+    }
+  }
+
+  private swatBathTarget(t: BathTarget): void {
+    this.catFacing = t.x >= this.kurtRimX ? 1 : -1;
+    this.kurtTargetRimX = Math.max(52, Math.min(this.width - 52, t.x - this.catFacing * 44));
+    this.kurtSwatTimer = 0.36;
+    this.kurtSwatX = t.x;
+    this.kurtSwatY = t.waterY - 62;
+
+    if (t.kind === 'ducky') {
+      t.phase = 'submerging';
+      t.timer = 0;
+      soundEngine.playRubberDuck();
+      this.spawnSparkles(t.x, t.waterY - 30, '#ffe066', 14);
+      this.addFloatingText(t.x, t.waterY - 68, 'Пік-кря! Це качечка, бий лійку! 🦆😸', '#ffe89e');
+      return;
+    }
+
+    t.phase = 'hit-sink';
+    t.timer = 0;
+    this.screenBounceY = 6;
+    soundEngine.playShowerBat();
+    this.spawnSparkles(t.x, t.waterY - 58, '#8be8ff', 24);
+    this.spawnSparkles(t.x, t.waterY - 40, '#ffe066', 12);
+
+    const kurtCheers = [
+      'Бемц лапою! Не лий воду! 🚿🐾 +1',
+      'Отримуй по шлангу! 💦😹 +1',
+      'Хто тут начальник ванни?! 🐾 +1',
+      'Плюх! Прямо по лійці! 🚿✨ +1',
+    ];
+    const msg = kurtCheers[this.collected % kurtCheers.length];
+    this.addProgress(1, t.x, t.waterY - 92, msg);
+  }
+
+  private renderKurtBathScene(ctx: CanvasRenderingContext2D): void {
+    const assets = getLoadedAssets();
+    const waterY = this.getBathWaterY();
+    const tubLeft = 18;
+    const tubRight = this.width - 18;
+    const tubW = tubRight - tubLeft;
+    const rimY = waterY + 14;
+    const tubBottomY = Math.min(this.height - 28, rimY + 108);
+
+    // 1. Back inner porcelain wall of the bathtub
+    ctx.save();
+    const backTubGrad = ctx.createLinearGradient(0, waterY - 34, 0, waterY + 20);
+    backTubGrad.addColorStop(0, '#e9f3fa');
+    backTubGrad.addColorStop(1, '#bfd7ea');
+    ctx.fillStyle = backTubGrad;
+    ctx.beginPath();
+    ctx.roundRect(tubLeft + 8, waterY - 28, tubW - 16, 48, 22);
+    ctx.fill();
+    ctx.strokeStyle = '#9dbbd4';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Decorative vintage golden faucet on the left tub corner (turned off — the rogue hose is underwater!)
+    ctx.fillStyle = '#e0b35a';
+    ctx.beginPath();
+    ctx.roundRect(tubLeft + 18, waterY - 44, 14, 24, 5);
+    ctx.roundRect(tubLeft + 14, waterY - 48, 28, 9, 4);
+    ctx.fill();
+
+    // 2. Shimmering turquoise bathwater inside the tub
+    const waterGrad = ctx.createLinearGradient(0, waterY - 10, 0, rimY + 18);
+    waterGrad.addColorStop(0, '#44d8eb');
+    waterGrad.addColorStop(1, '#1b99b8');
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.roundRect(tubLeft + 14, waterY - 8, tubW - 28, 32, 12);
+    ctx.fill();
+
+    // 3. Emerging Showerheads (with pouring water jets!) & Rubber Duckies
+    for (const t of this.bathTargets) {
+      ctx.save();
+      if (t.phase === 'bubbling') {
+        // Telltale underwater bubbling rings before surfacing!
+        const pulse = Math.sin(this.elapsed * 18) * 4;
+        ctx.strokeStyle = 'rgba(224, 251, 255, 0.9)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.waterY + 2, 22 + pulse, 7, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let b = -1; b <= 1; b++) {
+          const by = t.waterY - 6 - ((this.elapsed * 38 + b * 9) % 18);
+          ctx.fillStyle = 'rgba(235, 252, 255, 0.88)';
+          ctx.beginPath();
+          ctx.arc(t.x + b * 11, by, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (t.kind === 'ducky') {
+        // Cute harmless yellow rubber ducky bobbing on the foam!
+        const lift = 28 * t.popProgress;
+        const dy = t.waterY - lift + Math.sin(this.elapsed * 7 + t.id) * 3;
+        ctx.translate(t.x, dy);
+        ctx.fillStyle = '#ffd43b';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 18, 12, 0, 0, Math.PI * 2);
+        ctx.arc(8, -6, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff7b29';
+        ctx.beginPath();
+        ctx.ellipse(18, -5, 6, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#182032';
+        ctx.beginPath();
+        ctx.arc(10, -8, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // THE ROGUE SHOWERHEAD emerging from under the bathwater & spraying water!
+        const lift = 74 * t.popProgress;
+        ctx.translate(t.x, t.waterY + 8);
+        ctx.rotate(t.hitAngle);
+
+        // Flexible ribbed silver shower hose rising out of the water
+        ctx.strokeStyle = '#c9daec';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.quadraticCurveTo(-t.tiltDir * 14, -lift * 0.48, t.tiltDir * 4, -lift);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7b95b2';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Chrome showerhead handle & wide spray faceplate
+        ctx.save();
+        ctx.translate(t.tiltDir * 4, -lift);
+        const sprayWobble =
+          t.phase === 'spraying' ? Math.sin(this.elapsed * 22 + t.id) * 0.08 : 0;
+        ctx.rotate(t.tiltDir * 0.42 + sprayWobble);
+
+        // Glowing tap target ring when spraying water!
+        if (t.phase === 'spraying') {
+          const ringR = 34 + Math.sin(this.elapsed * 9) * 4;
+          ctx.strokeStyle = 'rgba(130, 238, 255, 0.78)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.arc(0, -4, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.fillStyle = '#eef6fd';
+        ctx.strokeStyle = '#6c87a6';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(-8, -10, 16, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#9ec0de';
+        ctx.beginPath();
+        ctx.ellipse(t.tiltDir * 6, -14, 17, 10, t.tiltDir * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Active multi-stream animated water fountain pouring out of the showerhead!
+        if (t.phase === 'spraying') {
+          ctx.strokeStyle = 'rgba(176, 246, 255, 0.88)';
+          ctx.lineWidth = 2.4;
+          for (let j = -2; j <= 2; j++) {
+            const dashOffset = (this.elapsed * 120 + j * 11) % 18;
+            const spread = j * 8;
+            ctx.beginPath();
+            ctx.moveTo(t.tiltDir * 8 + j * 3, -18);
+            ctx.quadraticCurveTo(
+              t.tiltDir * (24 + j * 4) + spread,
+              -52 - dashOffset * 0.5,
+              t.tiltDir * (44 + j * 6) + spread * 1.4,
+              -22 + Math.abs(j) * 5,
+            );
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 4. Fluffy white bubble-bath foam puffs along the water line (hiding hose bases underwater!)
+    ctx.fillStyle = '#f7fcff';
+    ctx.beginPath();
+    for (let fx = tubLeft + 26; fx <= tubRight - 22; fx += 24) {
+      const fr = 12 + (fx % 3) * 3;
+      const fy = waterY + 6 + Math.sin(this.elapsed * 3.2 + fx * 0.08) * 2.2;
+      ctx.moveTo(fx + fr, fy);
+      ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    // 5. Front white porcelain bathtub body, rolled rim & golden claw feet
+    const frontTubGrad = ctx.createLinearGradient(0, rimY, 0, tubBottomY);
+    frontTubGrad.addColorStop(0, '#ffffff');
+    frontTubGrad.addColorStop(0.55, '#eaf2f9');
+    frontTubGrad.addColorStop(1, '#c5d7e8');
+    ctx.fillStyle = frontTubGrad;
+    ctx.beginPath();
+    ctx.roundRect(tubLeft + 10, rimY, tubW - 20, tubBottomY - rimY, [8, 8, 38, 38]);
+    ctx.fill();
+    ctx.strokeStyle = '#9db7cf';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Rolled porcelain top rim where Kurt sits!
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(tubLeft, rimY - 8, tubW, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = '#b4cade';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Vintage golden claw feet
+    ctx.fillStyle = '#e5b55c';
+    ctx.beginPath();
+    ctx.ellipse(tubLeft + 44, tubBottomY + 4, 16, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(tubRight - 44, tubBottomY + 4, 16, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6. KURT perched proudly on the bathtub rim (lunging with paw swipe when tapping a showerhead!)
+    const isSwatting = this.kurtSwatTimer > 0;
+    const kurtImg =
+      assets[isSwatting ? 'kurt-jump' : 'kurt-innocent'] || assets['kurt-happy'];
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 22, 38, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(this.kurtRimX, rimY + 1, 28, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const hopLift = isSwatting ? Math.sin((this.kurtSwatTimer / 0.36) * Math.PI) * 22 : 0;
+    ctx.translate(this.kurtRimX, rimY + 2 - hopLift);
+    if (isSwatting) {
+      ctx.scale(this.catFacing, 1);
+      if (kurtImg) ctx.drawImage(kurtImg, -52, -82, 104, 84);
+    } else {
+      const idleBob = Math.sin(this.elapsed * 4.5) * 2;
+      if (kurtImg) ctx.drawImage(kurtImg, -43, -92 + idleBob, 86, 96);
+    }
+    ctx.restore();
+
+    // Golden comic paw-impact swipe arc right on the swatted showerhead!
+    if (isSwatting) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.kurtSwatTimer * 3.2);
+      ctx.strokeStyle = '#ffd966';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(this.kurtSwatX, this.kurtSwatY, 26, -0.8, 1.3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 

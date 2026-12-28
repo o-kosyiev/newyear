@@ -7,6 +7,7 @@ interface FinaleOverlayProps {
   stage: Extract<GameScreen, 'gift-box' | 'gift-card'>;
   character: CharacterId;
   onGiftOpened: () => void;
+  onReplayFinalLevel: () => void;
   onPlayOtherCat: () => void;
 }
 
@@ -16,6 +17,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
   stage,
   character,
   onGiftOpened,
+  onReplayFinalLevel,
   onPlayOtherCat,
 }) => {
   const [tapCount, setTapCount] = useState(0);
@@ -51,7 +53,6 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     setTapCount(nextTap);
     soundEngine.playGiftTap(nextTap);
 
-    // Re-trigger shake CSS animation cleanly
     setShakeClass('');
     window.requestAnimationFrame(() => {
       setShakeClass(nextTap === 1 ? 'shaking-1' : 'shaking-2');
@@ -153,9 +154,14 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
           зараз 👀🎁
         </div>
 
-        <button type="button" className="secondary-btn" onClick={onPlayOtherCat}>
-          Зіграти ще раз за іншого котика
-        </button>
+        <div className="modal-actions-stack">
+          <button type="button" className="secondary-btn" onClick={onPlayOtherCat}>
+            Зіграти ще раз за іншого котика 🐾
+          </button>
+          <button type="button" className="secondary-btn subtle" onClick={onReplayFinalLevel}>
+            Спробувати фінальний раунд ще раз 🔄
+          </button>
+        </div>
       </div>
     </div>
   );

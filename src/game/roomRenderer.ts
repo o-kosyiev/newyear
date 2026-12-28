@@ -106,6 +106,9 @@ export class CozyRoomRenderer {
       case 'giant-tree-climb':
         this.renderGiantTreeClimbBiome(ctx, width, height, time, verticalClimbRatio);
         break;
+      case 'kurt-bathroom':
+        this.renderKurtBathroomBiome(ctx, width, height, floorY, time);
+        break;
     }
   }
 
@@ -1094,5 +1097,135 @@ export class CozyRoomRenderer {
     ctx.fillStyle = 'rgba(255, 214, 128, 0.32)';
     ctx.fillRect(0, rugY, width, 2);
     ctx.fillRect(0, rugY + rugH - 2, width, 2);
+  }
+
+  // ============================================================================
+  // BIOME 9: KURT'S COZY EVENING BATHROOM ("Таємна операція: Підступна Лійка")
+  // ============================================================================
+  private renderKurtBathroomBiome(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    floorY: number,
+    time: number,
+  ): void {
+    // Deep twilight-teal glossy ceramic wall tiles
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
+    wallGrad.addColorStop(0, '#102438');
+    wallGrad.addColorStop(0.55, '#173852');
+    wallGrad.addColorStop(1, '#1e4864');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, width, floorY);
+
+    // Subtle ceramic tile grid
+    ctx.strokeStyle = 'rgba(174, 232, 248, 0.08)';
+    ctx.lineWidth = 1.5;
+    const tileW = 46;
+    const tileH = 38;
+    ctx.beginPath();
+    for (let x = 0; x <= width; x += tileW) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, floorY);
+    }
+    for (let y = 56; y <= floorY; y += tileH) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+
+    // Warm bathroom floor tiles & plush coral-gold bathmat
+    const floorGrad = ctx.createLinearGradient(0, floorY, 0, height);
+    floorGrad.addColorStop(0, '#183046');
+    floorGrad.addColorStop(1, '#0e1e2e');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, floorY, width, height - floorY);
+
+    ctx.fillStyle = 'rgba(255, 168, 112, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(width * 0.14, floorY + 56, width * 0.72, 30, 15);
+    ctx.fill();
+
+    // Glowing round steamed-up bathroom mirror in center background
+    const mirrorX = width * 0.5;
+    const mirrorY = Math.max(175, floorY * 0.34);
+    const mirrorR = Math.min(78, width * 0.19);
+
+    const mirrorAura = ctx.createRadialGradient(
+      mirrorX,
+      mirrorY,
+      mirrorR * 0.4,
+      mirrorX,
+      mirrorY,
+      mirrorR * 1.65,
+    );
+    mirrorAura.addColorStop(0, 'rgba(255, 220, 138, 0.36)');
+    mirrorAura.addColorStop(1, 'rgba(255, 220, 138, 0)');
+    ctx.fillStyle = mirrorAura;
+    ctx.beginPath();
+    ctx.arc(mirrorX, mirrorY, mirrorR * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    const glassGrad = ctx.createLinearGradient(
+      mirrorX - mirrorR,
+      mirrorY - mirrorR,
+      mirrorX + mirrorR,
+      mirrorY + mirrorR,
+    );
+    glassGrad.addColorStop(0, 'rgba(195, 238, 252, 0.32)');
+    glassGrad.addColorStop(0.5, 'rgba(235, 250, 255, 0.45)');
+    glassGrad.addColorStop(1, 'rgba(164, 218, 240, 0.26)');
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.arc(mirrorX, mirrorY, mirrorR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e5b869';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Cute cat paw-print drawn in the mirror steam!
+    ctx.fillStyle = 'rgba(32, 74, 98, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(mirrorX + 16, mirrorY + 12, 9, 7, -0.2, 0, Math.PI * 2);
+    ctx.arc(mirrorX + 7, mirrorY + 1, 3.5, 0, Math.PI * 2);
+    ctx.arc(mirrorX + 14, mirrorY - 2, 3.8, 0, Math.PI * 2);
+    ctx.arc(mirrorX + 22, mirrorY - 1, 3.8, 0, Math.PI * 2);
+    ctx.arc(mirrorX + 27, mirrorY + 5, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cozy bathroom wooden shelf on the left with folded pastel towels
+    const shX = 24;
+    const shY = mirrorY + 18;
+    ctx.fillStyle = '#7c5236';
+    ctx.beginPath();
+    ctx.roundRect(shX, shY, 68, 9, 4);
+    ctx.fill();
+    ctx.fillStyle = '#ff9aa8';
+    ctx.beginPath();
+    ctx.roundRect(shX + 8, shY - 13, 46, 13, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffe59e';
+    ctx.beginPath();
+    ctx.roundRect(shX + 10, shY - 24, 42, 11, 5);
+    ctx.fill();
+
+    // Gently rising iridescent soap bubbles across the bathroom air
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const bx = ((i * 73 + Math.sin(time * 1.4 + i) * 18) % (width - 36)) + 18;
+      const cycle = ((time * (22 + (i % 4) * 7) + i * 54) % (floorY - 90));
+      const by = floorY - 40 - cycle;
+      const br = 5 + (i % 4) * 3;
+      ctx.strokeStyle = 'rgba(205, 246, 255, 0.42)';
+      ctx.fillStyle = 'rgba(180, 238, 255, 0.1)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Warm festive garland lights overhead
+    this.renderFairyGarland(ctx, width, 58, 0, time, 4);
   }
 }

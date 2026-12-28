@@ -1,8 +1,8 @@
 export type CharacterId = 'murka' | 'kurt';
 
-export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
-export type LevelMode = 'runner' | 'catcher' | 'stealth' | 'shell' | 'doodle';
+export type LevelMode = 'runner' | 'catcher' | 'stealth' | 'shell' | 'doodle' | 'kurt-bath';
 
 export type BiomeId =
   | 'apartment'
@@ -12,7 +12,8 @@ export type BiomeId =
   | 'fireplace-hall'
   | 'stealth-bedroom'
   | 'tree-gifts-rug'
-  | 'giant-tree-climb';
+  | 'giant-tree-climb'
+  | 'kurt-bathroom';
 
 export type GameScreen =
   | 'intro'
@@ -143,7 +144,21 @@ export interface DoodleBranch {
   bounceAnim: number;
 }
 
-export type QuirkPropKind = 'lego-figure' | 'shower-head' | 'chew-tree' | 'kurt-fridge';
+export type QuirkPropKind = 'lego-figure' | 'chew-tree' | 'kurt-fridge';
+
+export interface BathTarget {
+  id: number;
+  slotIndex: number;
+  kind: 'showerhead' | 'ducky';
+  x: number;
+  waterY: number;
+  phase: 'bubbling' | 'spraying' | 'hit-sink' | 'submerging';
+  timer: number;
+  duration: number;
+  popProgress: number;
+  tiltDir: 1 | -1;
+  hitAngle: number;
+}
 
 export interface CatQuirkProp {
   id: number;

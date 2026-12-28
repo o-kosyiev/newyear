@@ -459,6 +459,120 @@ button {
   font-weight: 600;
 }
 
+/* Bright Interactive Menu Petting Stage (100% foreground contrast, never dimmed!) */
+.menu-pet-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  z-index: 38;
+  padding: 2px 0;
+  touch-action: none;
+}
+
+.pet-speech-bubble {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(18, 23, 52, 0.94);
+  border: 1.5px solid rgba(255, 214, 126, 0.52);
+  color: #fff3c8;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  max-width: 94%;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48), 0 0 14px rgba(255, 198, 86, 0.2);
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.pet-speech-bubble.active {
+  background: linear-gradient(135deg, rgba(44, 34, 72, 0.98), rgba(26, 30, 64, 0.98));
+  border-color: #ffd86b;
+  color: #fff9e6;
+  transform: scale(1.03);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 206, 96, 0.42);
+}
+
+.pet-cat-figure {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(66px, 10.5dvh, 92px);
+}
+
+.pet-cat-glow {
+  position: absolute;
+  width: 112px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 212, 114, 0.42) 0%, rgba(255, 172, 74, 0) 72%);
+  pointer-events: none;
+}
+
+.menu-pet-stage.purring .pet-cat-glow {
+  width: 138px;
+  height: 92px;
+  background: radial-gradient(circle, rgba(255, 222, 118, 0.68) 0%, rgba(255, 152, 82, 0) 74%);
+}
+
+.pet-cat-sprite {
+  position: relative;
+  z-index: 2;
+  height: clamp(64px, 10.2dvh, 90px);
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55))
+    drop-shadow(0 0 10px rgba(255, 208, 110, 0.28));
+  transition: transform 0.16s ease;
+}
+
+.pet-cat-sprite.happy {
+  animation: petPurrBounce 0.45s cubic-bezier(0.22, 1.35, 0.36, 1);
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55))
+    drop-shadow(0 0 18px rgba(255, 216, 108, 0.65));
+}
+
+.pet-floating-heart {
+  position: absolute;
+  bottom: 62%;
+  z-index: 5;
+  font-size: 17px;
+  pointer-events: none;
+  animation: petHeartRise 0.95s ease-out forwards;
+}
+
+@keyframes petPurrBounce {
+  0% {
+    transform: scale(0.92, 1.06);
+  }
+  40% {
+    transform: scale(1.12, 0.92) translateY(-4px);
+  }
+  100% {
+    transform: scale(1.04, 1.04);
+  }
+}
+
+@keyframes petHeartRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.95);
+  }
+}
+
 /* 5-Level Selector & Primary Glowing Button */
 .start-footer {
   width: 100%;
@@ -530,6 +644,33 @@ button {
 
 .level-chip.locked:active {
   transform: none;
+}
+
+/* Kurt's Exclusive Secret Bathtub Round Button */
+.kurt-secret-chip {
+  width: 100%;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(24, 96, 126, 0.68), rgba(20, 62, 96, 0.78));
+  border: 1.5px solid rgba(126, 234, 255, 0.55);
+  color: #dffaff;
+  font-size: 11.2px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  box-shadow: 0 3px 12px rgba(56, 198, 236, 0.24);
+  transition: transform 0.14s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.kurt-secret-chip.active {
+  background: linear-gradient(135deg, #52e3ff 0%, #27b3e8 55%, #ffd269 100%);
+  border-color: #ffffff;
+  color: #092032;
+  box-shadow: 0 4px 16px rgba(72, 220, 255, 0.52);
+}
+
+.kurt-secret-chip:active {
+  transform: scale(0.97);
 }
 
 .primary-btn {
@@ -828,6 +969,23 @@ button {
   background: rgba(255, 210, 120, 0.1);
   border: 1px solid rgba(255, 214, 136, 0.28);
   text-align: left;
+}
+
+.next-level-box.secret-highlight {
+  background: linear-gradient(135deg, rgba(32, 118, 152, 0.28), rgba(255, 206, 102, 0.14));
+  border-color: rgba(126, 236, 255, 0.58);
+}
+
+.modal-actions-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.secret-bath-btn {
+  background: linear-gradient(135deg, #6bf0ff 0%, #2db9eb 52%, #ffd166 100%);
+  color: #062033;
 }
 
 .next-level-name {
@@ -1194,8 +1352,26 @@ button {
     margin-bottom: 2px;
   }
   .cat-bio {
-    font-size: 10px;
-    line-height: 1.22;
+    font-size: 9.8px;
+    line-height: 1.2;
+  }
+  .menu-pet-stage {
+    padding: 0;
+    gap: 1px;
+  }
+  .pet-speech-bubble {
+    padding: 3.5px 11px;
+    font-size: 10.8px;
+  }
+  .pet-cat-figure {
+    height: 54px;
+  }
+  .pet-cat-sprite {
+    height: 52px;
+  }
+  .kurt-secret-chip {
+    padding: 4.5px 8px;
+    font-size: 10.2px;
   }
   .level-selector-box {
     padding: 6px 8px;

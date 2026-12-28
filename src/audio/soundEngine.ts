@@ -46,6 +46,11 @@ const MELODIES: Record<LevelId, number[]> = {
     698.46, 880.0, 1046.5, 880.0, 783.99, 698.46, 587.33, 698.46,
     523.25, 698.46, 880.0, 1046.5, 1174.66, 1046.5, 880.0, 698.46,
   ],
+  // 9: Bubbly mischievous bathroom splash melody for Kurt's Secret Showerhead Battle!
+  9: [
+    587.33, 783.99, 987.77, 783.99, 1174.66, 0, 987.77, 783.99,
+    659.25, 783.99, 1046.5, 783.99, 1318.5, 0, 1174.66, 987.77,
+  ],
 };
 
 const BASS_NOTES = [174.61, 146.83, 233.08, 196.0];
@@ -376,6 +381,7 @@ class CozySoundEngine {
       6: 295,
       7: 275,
       8: 250,
+      9: 240,
     };
     this.musicTimer = window.setInterval(() => {
       this.playMusicStep();
@@ -609,6 +615,33 @@ class CozySoundEngine {
       osc.stop(t + 0.065);
     });
     this.playBellNote(880.0, now + 0.14, 0.09, 0.22);
+  }
+
+  /**
+   * Cute rubber ducky squeak ("Пік-кря!") in Kurt's Secret Bathtub Round!
+   */
+  public playRubberDuck(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    [0, 0.11].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 780 : 940, t);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 1120 : 720, t + 0.08);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.095);
+    });
   }
 
   public playJump(isDouble: boolean): void {
