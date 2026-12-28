@@ -508,15 +508,15 @@ export class CozyRoomRenderer {
     ctx.fillStyle = streetGrad;
     ctx.fillRect(0, floorY - 4, width, height - floorY + 4);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    const cobW = 44;
-    const cOff = -(scrollX % cobW);
-    for (let x = cOff; x < width + cobW; x += cobW) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      const cobW = 44;
+      const cOff = -(scrollX % cobW);
       ctx.beginPath();
-      ctx.roundRect(x, floorY + 26, 30, 12, 6);
-      ctx.roundRect(x + 18, floorY + 44, 30, 12, 6);
+      for (let x = cOff; x < width + cobW; x += cobW) {
+        ctx.roundRect(x, floorY + 26, 30, 12, 6);
+        ctx.roundRect(x + 18, floorY + 44, 30, 12, 6);
+      }
       ctx.fill();
-    }
   }
 
   // ============================================================================
@@ -938,12 +938,15 @@ export class CozyRoomRenderer {
       }
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
       for (let i = 0; i < 32; i++) {
         const f = this.snowflakes[i];
-        ctx.beginPath();
-        ctx.arc(startX + f.x * winW, winY + f.y * winH, f.r, 0, Math.PI * 2);
-        ctx.fill();
+        const sx = startX + f.x * winW;
+        const sy = winY + f.y * winH;
+        ctx.moveTo(sx + f.r, sy);
+        ctx.arc(sx, sy, f.r, 0, Math.PI * 2);
       }
+      ctx.fill();
       ctx.restore();
 
       ctx.strokeStyle = withFireworks ? '#6e453b' : '#3b2e4a';
@@ -957,11 +960,14 @@ export class CozyRoomRenderer {
   private renderFullSkySnow(ctx: CanvasRenderingContext2D, width: number, floorY: number): void {
     ctx.save();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.beginPath();
     for (const f of this.snowflakes) {
-      ctx.beginPath();
-      ctx.arc(f.x * width, f.y * floorY, f.r, 0, Math.PI * 2);
-      ctx.fill();
+      const sx = f.x * width;
+      const sy = f.y * floorY;
+      ctx.moveTo(sx + f.r, sy);
+      ctx.arc(sx, sy, f.r, 0, Math.PI * 2);
     }
+    ctx.fill();
     ctx.restore();
   }
 

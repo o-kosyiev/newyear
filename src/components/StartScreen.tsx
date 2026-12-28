@@ -9,6 +9,7 @@ interface StartScreenProps {
   selectedLevel: LevelId;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectLevel: (lvl: LevelId) => void;
+  onBackToIntro: () => void;
   onStartMission: () => void;
 }
 
@@ -17,12 +18,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   selectedLevel,
   onSelectCharacter,
   onSelectLevel,
+  onBackToIntro,
   onStartMission,
 }) => {
   return (
     <div className="screen-overlay">
+      <button
+        type="button"
+        className="back-intro-btn"
+        onClick={onBackToIntro}
+        aria-label="Повернутися до опису місії"
+      >
+        ← Опис
+      </button>
       <div className="screen-inner">
-        <header className="hero-header">
+        <header className="hero-header hero-header--with-back">
           <div className="year-pill">✨ Новорічний сюрприз 2027 ✨</div>
           <h1 className="hero-title">Нічна місія: Операція Подарунок</h1>
           <p className="hero-subtitle">

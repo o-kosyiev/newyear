@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ASSET_PATHS } from '../game/assets';
 import type { CharacterId, GameScreen } from '../game/types';
@@ -20,6 +20,16 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
 }) => {
   const [tapCount, setTapCount] = useState(0);
   const [shakeClass, setShakeClass] = useState('');
+  const tapsRef = useRef(0);
+  const openTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (openTimerRef.current !== null) {
+        window.clearTimeout(openTimerRef.current);
+      }
+    };
+  }, []);
 
   const confettiPieces = useMemo(
     () =>
@@ -34,8 +44,9 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
   );
 
   const handleGiftTap = () => {
-    const nextTap = (tapCount + 1) as 1 | 2 | 3;
-    if (nextTap > 3) return;
+    if (tapsRef.current >= 3) return;
+    const nextTap = (tapsRef.current + 1) as 1 | 2 | 3;
+    tapsRef.current = nextTap;
 
     setTapCount(nextTap);
     soundEngine.playGiftTap(nextTap);
@@ -47,7 +58,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     });
 
     if (nextTap === 3) {
-      window.setTimeout(() => {
+      openTimerRef.current = window.setTimeout(() => {
         onGiftOpened();
       }, 360);
     }

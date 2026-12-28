@@ -47,6 +47,17 @@ const DOODLE_SUMMIT_Y = -4100;
 const BUMP_REACTIONS = ['Мяу! 🐾', 'Оп! Пухнастий маневр 💫', 'Ой, перешкода! 😸', 'Тигидик триває! ✨'];
 const CONFETTI_PALETTE = ['#ffd666', '#ff8c42', '#ff6b7a', '#6eeb9d', '#fff1b8'];
 
+function compactInPlace<T>(arr: T[], keep: (item: T) => boolean): void {
+  let writeIdx = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const item = arr[i];
+    if (keep(item)) {
+      arr[writeIdx++] = item;
+    }
+  }
+  arr.length = writeIdx;
+}
+
 export class NightMissionEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -170,6 +181,7 @@ export class NightMissionEngine {
   private floatingTexts: FloatingText[] = [];
 
   private lastHudPush = 0;
+  private lastHudSent: HudSnapshot | null = null;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -317,12 +329,22 @@ export class NightMissionEngine {
     const localY = clientY - rect.top;
 
     if (this.screen === 'finale-tree') {
-      if (this.finalePhase === 'wait-tree-tap') {
+      const readyToTapTree =
+        this.finalePhase === 'wait-tree-tap' ||
+        (this.finalePhase === 'approach' && Math.abs(this.treeX - this.treeTargetX) < 28);
+      if (readyToTapTree) {
+        const bannerY = Math.max(92, this.floorY - 330);
         const hitTree =
-          Math.abs(localX - this.treeX) < 135 &&
-          localY >= this.floorY - 300 &&
-          localY <= this.floorY + 35;
-        if (hitTree) {
+          Math.abs(localX - this.treeX) < 150 &&
+          localY >= this.floorY - 345 &&
+          localY <= this.floorY + 55;
+        const hitPromptBanner =
+          localX >= 16 &&
+          localX <= this.width - 16 &&
+          Math.abs(localY - bannerY) <= 32;
+        if (hitTree || hitPromptBanner) {
+          this.treeX = this.treeTargetX;
+          this.finalePhase = 'wait-tree-tap';
           this.triggerCatJumpOntoTree();
         }
       }
@@ -374,6 +396,14 @@ export class NightMissionEngine {
     this.isDraggingHoriz = false;
   }
 
+  public resetActiveInputs(): void {
+    this.isPointerHeld = false;
+    this.isDraggingHoriz = false;
+    this.keyLeft = false;
+    this.keyRight = false;
+    this.keyHoldAction = false;
+  }
+
   public handleKeyState(code: string, pressed: boolean): void {
     if (code === 'ArrowLeft' || code === 'KeyA') {
       this.keyLeft = pressed;
@@ -404,8 +434,9 @@ export class NightMissionEngine {
       (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')
     ) {
       const idx = Number(code.replace('Digit', '')) - 1;
-      if (this.shellBoxes[idx]) {
-        this.pickShellBox(this.shellBoxes[idx]);
+      const targetBox = this.shellBoxes.find((b) => b.slotIndex === idx);
+      if (targetBox) {
+        this.pickShellBox(targetBox);
       }
     }
   }
@@ -571,7 +602,6 @@ export class NightMissionEngine {
     if (sneaking) {
       const spd = LEVELS[6].runSpeed;
       this.stealthDistance += spd * dt;
-      this.scrollX = this.stealthDistance;
       this.runAnimTimer += dt * 11.5;
 
       // Unlock cozy rug checkpoints every 25%
@@ -588,36 +618,39 @@ export class NightMissionEngine {
         const kind: CollectibleKind = Math.random() < 0.55 ? 'treat' : 'tangerine';
         this.pushCollectible(kind, this.width + 40, this.floorY - 26);
       }
-
-      // Move treats toward sneaking cat
-      for (const item of this.collectibles) {
-        if (item.collected) continue;
-        item.x -= spd * dt;
-        item.y = item.baseY + Math.sin(this.elapsed * 4 + item.phase) * 4;
-        if (Math.hypot(this.catX - item.x, this.catY - 28 - item.y) < 42) {
-          item.collected = true;
-          this.stealthDistance += 42; // tasty treat speeds stealth progress!
-          soundEngine.playCollect(Math.round(this.collected));
-          this.spawnSparkles(item.x, item.y, '#ffd478', 10);
-          this.addFloatingText(item.x, item.y - 12, 'Ням! +2% 🐾', '#ffe494');
-        }
-      }
-      this.collectibles = this.collectibles.filter((c) => !c.collected && c.x > -60);
     }
+
+    // Smoothly interpolate camera scrollX so push-back never snaps background in 1 frame
+    const prevScroll = this.scrollX;
+    this.scrollX += (this.stealthDistance - this.scrollX) * Math.min(1, dt * 14);
+    const deltaScroll = this.scrollX - prevScroll;
+
+    for (const item of this.collectibles) {
+      if (item.collected) continue;
+      item.x -= deltaScroll;
+      item.y = item.baseY + Math.sin(this.elapsed * 4 + item.phase) * 4;
+      if (sneaking && Math.hypot(this.catX - item.x, this.catY - 28 - item.y) < 42) {
+        item.collected = true;
+        this.stealthDistance += 42;
+        soundEngine.playCollect(Math.round(this.collected));
+        this.spawnSparkles(item.x, item.y, '#ffd478', 10);
+        this.addFloatingText(item.x, item.y - 12, 'Ням! +2% 🐾', '#ffe494');
+      }
+    }
+    compactInPlace(this.collectibles, (c) => !c.collected && c.x > -80);
 
     // Check Viktoriia's inspection during Red Light ('looking')
     if (this.stealthState === 'looking' && this.stealthLookGrace <= 0) {
       if (sneaking) {
-        // CAUGHT MOVING! Funny push-back toward last rug checkpoint (zero Game Over!)
+        // CAUGHT MOVING! Funny smooth push-back toward last rug checkpoint (zero Game Over!)
         this.isPointerHeld = false;
         this.keyHoldAction = false;
         this.stealthCaughtCooldown = 1.25;
         this.catVy = -330;
         this.onGround = false;
         this.screenBounceY = 6;
-        const pushedBack = Math.max(this.stealthCheckpointDist, this.stealthDistance - 260);
+        const pushedBack = Math.max(this.stealthCheckpointDist, this.stealthDistance - 250);
         this.stealthDistance = pushedBack;
-        this.scrollX = this.stealthDistance;
         soundEngine.playBump();
         this.spawnSparkles(this.catX, this.catY - 34, '#ffb6c1', 14);
         this.addFloatingText(
@@ -653,19 +686,21 @@ export class NightMissionEngine {
   private getShellSlotCoords(slotIndex: number, totalSlots: number): { x: number; y: number } {
     const centerX = this.width * 0.5;
     if (totalSlots === 3) {
-      const gap = Math.min(116, Math.max(94, this.width * 0.285));
+      const gap = Math.min(114, Math.max(92, this.width * 0.28));
       return {
         x: centerX + (slotIndex - 1) * gap,
-        y: this.floorY - 12,
+        y: this.floorY - 18,
       };
     }
-    // 4 boxes in a clear, spacious 2x2 portrait diamond/grid so tapping on iPhone is effortless!
+    // 4 boxes in a responsive 2x2 grid that never overlaps top banner or bottom cat even on 667px iPhone SE!
     const col = slotIndex % 2;
     const row = Math.floor(slotIndex / 2);
-    const dx = Math.min(78, this.width * 0.21);
+    const dx = Math.min(82, this.width * 0.22);
+    const rowGap = Math.min(132, Math.max(106, this.height * 0.16));
+    const bottomRowY = this.floorY + 12;
     return {
       x: centerX + (col === 0 ? -dx : dx),
-      y: row === 0 ? this.floorY - 118 : this.floorY + 26,
+      y: row === 0 ? bottomRowY - rowGap : bottomRowY,
     };
   }
 
@@ -941,14 +976,17 @@ export class NightMissionEngine {
         bounceAnim: 0,
       });
 
-      // Optional bonus fragile snow-twig to the side
+      // Optional bonus fragile snow-twig placed cleanly on the opposite side without overlap
       if (Math.random() < 0.22) {
-        const fx = (bx + this.width * 0.5) % (this.width - 84);
+        const fx =
+          bx < this.width * 0.44
+            ? Math.min(this.width - 92, bx + branchW + 22)
+            : Math.max(14, bx - 92);
         this.doodleBranches.push({
           id: this.nextEntityId++,
-          x: Math.max(14, fx),
+          x: fx,
           y: nextY + 26,
-          width: 78,
+          width: 76,
           kind: 'snow-fragile',
           vx: 0,
           hasPillow: false,
@@ -1004,6 +1042,11 @@ export class NightMissionEngine {
 
   private updateDoodleMode(dt: number): void {
     if (this.levelEnding) {
+      // Smoothly frame the Golden Star Summit and perch the victorious cat on the crown branch!
+      const summitCamY = DOODLE_SUMMIT_Y - this.height * 0.34;
+      this.doodleCameraY += (summitCamY - this.doodleCameraY) * Math.min(1, dt * 8);
+      this.catX += (this.width * 0.5 - 32 - this.catX) * Math.min(1, dt * 8);
+      this.catY += (DOODLE_SUMMIT_Y + 40 - this.catY) * Math.min(1, dt * 8);
       this.advanceLevelEnding(dt);
       return;
     }
@@ -1013,7 +1056,8 @@ export class NightMissionEngine {
     const maxHorizSpeed = 420;
 
     if (keyDir !== 0) {
-      this.catVx = keyDir * maxHorizSpeed;
+      const targetVx = keyDir * maxHorizSpeed;
+      this.catVx += (targetVx - this.catVx) * Math.min(1, dt * 18);
       this.catX += this.catVx * dt;
     } else if (this.isPointerHeld && this.isDraggingHoriz && this.catcherTargetX !== null) {
       const diff = this.catcherTargetX - this.catX;
@@ -1021,9 +1065,9 @@ export class NightMissionEngine {
       this.catVx = step / dt;
       this.catX += step;
     } else if (this.isPointerHeld) {
-      // Tap/hold left or right half of screen!
       const dir = this.pointerCurrentX < this.width * 0.5 ? -1 : 1;
-      this.catVx = dir * maxHorizSpeed * 0.88;
+      const targetVx = dir * maxHorizSpeed * 0.88;
+      this.catVx += (targetVx - this.catVx) * Math.min(1, dt * 16);
       this.catX += this.catVx * dt;
     } else {
       this.catVx *= Math.pow(0.001, dt);
@@ -1110,10 +1154,9 @@ export class NightMissionEngine {
       this.addFloatingText(this.catX, this.catY - 40, 'Гілка підхопила! 🐾', '#ffe494');
     }
 
-    // Populate upcoming branches above camera & cull old ones far below
     this.populateDoodleBranchesUpTo(this.doodleCameraY - 320);
     const cullY = this.doodleCameraY + this.height + 160;
-    this.doodleBranches = this.doodleBranches.filter((b) => !b.broken && b.y < cullY);
+    compactInPlace(this.doodleBranches, (b) => !b.broken && b.y < cullY);
 
     // Collect treats along the tree climb!
     for (const item of this.collectibles) {
@@ -1122,14 +1165,13 @@ export class NightMissionEngine {
       if (Math.hypot(this.catX - item.x, this.catY - 32 - item.y) < item.radius + 32) {
         item.collected = true;
         this.doodleTreatsCount += 1;
-        // Tasty treat gives a joyful little mid-air updraft!
         if (this.catVy > -560) this.catVy = -580;
         soundEngine.playCollect(this.doodleTreatsCount);
         this.spawnSparkles(item.x, item.y, '#ffd478', 11);
         this.addFloatingText(item.x, item.y - 10, '+1 ✨ Смаколик!', '#ffe494');
       }
     }
-    this.collectibles = this.collectibles.filter((c) => !c.collected && c.y < cullY);
+    compactInPlace(this.collectibles, (c) => !c.collected && c.y < cullY);
 
     // Gentle sideways clink on glass ornaments (never drops cat to doom!)
     for (const orn of this.ornaments) {
@@ -1147,7 +1189,7 @@ export class NightMissionEngine {
         this.addFloatingText(orn.x, orn.y - 14, 'Дзинь! Кулька! 😹', '#ff9aa8');
       }
     }
-    this.ornaments = this.ornaments.filter((o) => !o.hitAlready && o.y < cullY);
+    compactInPlace(this.ornaments, (o) => !o.hitAlready && o.y < cullY);
 
     // Progress percentage 0..100% toward the Golden Star Summit!
     this.collected = Math.min(
@@ -1370,16 +1412,16 @@ export class NightMissionEngine {
     const catCenterY = this.catY - 34;
 
     for (const s of this.surfaces) s.x -= speed * dt;
-    this.surfaces = this.surfaces.filter((s) => s.x + s.width > -140);
+    compactInPlace(this.surfaces, (s) => s.x + s.width > -140);
 
     for (const p of this.platforms) p.x -= speed * dt;
-    this.platforms = this.platforms.filter((p) => p.x + p.width > -140);
+    compactInPlace(this.platforms, (p) => p.x + p.width > -140);
 
     for (const pillow of this.pillows) {
       pillow.x -= speed * dt;
       if (pillow.compressTimer > 0) pillow.compressTimer = Math.max(0, pillow.compressTimer - dt);
     }
-    this.pillows = this.pillows.filter((p) => p.x + p.width > -120);
+    compactInPlace(this.pillows, (p) => p.x + p.width > -120);
 
     for (const q of this.questObjects) {
       q.x -= speed * dt;
@@ -1416,7 +1458,7 @@ export class NightMissionEngine {
         this.checkLevelGoalComplete();
       }
     }
-    this.questObjects = this.questObjects.filter((q) => q.x + q.width > -120);
+    compactInPlace(this.questObjects, (q) => q.x + q.width > -120);
 
     for (const item of this.collectibles) {
       if (item.collected) continue;
@@ -1440,7 +1482,7 @@ export class NightMissionEngine {
         this.handleCollectItem(item.kind, item.x, item.y);
       }
     }
-    this.collectibles = this.collectibles.filter((c) => !c.collected && c.x > -80);
+    compactInPlace(this.collectibles, (c) => !c.collected && c.x > -80);
 
     for (const orn of this.ornaments) {
       orn.x -= (speed + orn.rollingVx) * dt;
@@ -1455,7 +1497,7 @@ export class NightMissionEngine {
         this.triggerOrnamentClink(orn.x, orn.y);
       }
     }
-    this.ornaments = this.ornaments.filter((o) => !o.hitAlready && o.x > -90);
+    compactInPlace(this.ornaments, (o) => !o.hitAlready && o.x > -90);
 
     for (const obs of this.obstacles) {
       obs.x -= (speed + (obs.movingSpeed || 0)) * dt;
@@ -1496,7 +1538,7 @@ export class NightMissionEngine {
         }
       }
     }
-    this.obstacles = this.obstacles.filter((o) => o.x + o.width > -120);
+    compactInPlace(this.obstacles, (o) => o.x + o.width > -120);
   }
 
   // ============================================================================
@@ -1590,7 +1632,7 @@ export class NightMissionEngine {
       }
     }
 
-    this.fallingItems = this.fallingItems.filter((f) => !f.done);
+    compactInPlace(this.fallingItems, (f) => !f.done);
   }
 
   private spawnFallingSkyItem(): void {
@@ -1931,12 +1973,12 @@ export class NightMissionEngine {
     if (Math.random() < 0.36) {
       if (Math.random() < 0.62) {
         const lowHang = Math.random() < 0.5;
-        this.spawnHangingOrnament(startX + 55, this.floorY - (lowHang ? 52 : 118));
+        this.spawnHangingOrnament(startX + 75, this.floorY - (lowHang ? 52 : 118));
       } else {
-        this.spawnGroundOrnament(startX + 60, this.floorY);
+        this.spawnGroundOrnament(startX + 90, this.floorY);
       }
-      const span = this.spawnRandomTreatPattern(startX + 110, this.floorY);
-      this.nextSpawnX = startX + 120 + span + 110;
+      const span = this.spawnRandomTreatPattern(startX + 135, this.floorY);
+      this.nextSpawnX = startX + 145 + span + 110;
       return;
     }
 
@@ -1977,7 +2019,7 @@ export class NightMissionEngine {
       radius: 20,
       anchorY: null,
       swayPhase: 0,
-      rollingVx: 24,
+      rollingVx: 10,
       hitAlready: false,
     });
   }
@@ -2207,13 +2249,13 @@ export class NightMissionEngine {
       p.vy += 260 * dt;
       p.alpha = Math.max(0, 1 - p.life / p.maxLife);
     }
-    this.particles = this.particles.filter((p) => p.life < p.maxLife);
+    compactInPlace(this.particles, (p) => p.life < p.maxLife);
 
     for (const ft of this.floatingTexts) {
       ft.life += dt;
       ft.y += ft.vy * dt;
     }
-    this.floatingTexts = this.floatingTexts.filter((ft) => ft.life < ft.maxLife);
+    compactInPlace(this.floatingTexts, (ft) => ft.life < ft.maxLife);
   }
 
   private pushHud(force: boolean): void {
@@ -2221,7 +2263,7 @@ export class NightMissionEngine {
     this.lastHudPush = this.elapsed;
 
     const lvl = LEVELS[this.levelId];
-    this.callbacks.onHudUpdate({
+    const next: HudSnapshot = {
       level: this.levelId,
       mode: lvl.mode,
       collected: this.collected,
@@ -2237,7 +2279,27 @@ export class NightMissionEngine {
       questIcon: lvl.questIcon,
       stealthState: lvl.mode === 'stealth' ? this.stealthState : undefined,
       hintText: this.hintVisibleTimer > 0 ? lvl.startHint : null,
-    });
+    };
+
+    const prev = this.lastHudSent;
+    if (
+      !force &&
+      prev &&
+      prev.level === next.level &&
+      prev.collected === next.collected &&
+      prev.zoneLabel === next.zoneLabel &&
+      prev.magnetSecondsLeft === next.magnetSecondsLeft &&
+      prev.slowMoSecondsLeft === next.slowMoSecondsLeft &&
+      prev.comboActive === next.comboActive &&
+      prev.questDone === next.questDone &&
+      prev.stealthState === next.stealthState &&
+      prev.hintText === next.hintText
+    ) {
+      return;
+    }
+
+    this.lastHudSent = next;
+    this.callbacks.onHudUpdate(next);
   }
 
   // ============================================================================
@@ -2470,29 +2532,33 @@ export class NightMissionEngine {
       ctx.restore();
     }
 
-    // Player's chosen cat watching curiously at bottom-left corner of the rug
+    // Player's chosen cat watching curiously at bottom-left corner below the boxes
     const watcherImg =
       assets[this.character === 'murka' ? 'murka-innocent' : 'kurt-innocent'];
     if (watcherImg) {
-      ctx.drawImage(watcherImg, 14, this.height - 122, 74, 84);
+      const catH = this.shellBoxes.length > 3 ? 64 : 78;
+      const catW = Math.round(catH * 0.88);
+      ctx.drawImage(watcherImg, 10, this.height - catH - 8, catW, catH);
     }
 
-    // Cozy instruction banner pill above the rug stage
+    // Cozy instruction banner pill positioned cleanly above top-row boxes even on compact screens
     if (this.shellBanner) {
       ctx.save();
-      const by = Math.max(124, this.floorY - 265);
-      ctx.fillStyle = 'rgba(18, 22, 48, 0.86)';
+      const topBoxReach =
+        this.shellBoxes.length > 3 ? this.floorY + 12 - Math.min(132, Math.max(106, this.height * 0.16)) - 138 : this.floorY - 190;
+      const by = Math.max(104, Math.min(topBoxReach - 20, this.floorY - 265));
+      ctx.fillStyle = 'rgba(18, 22, 48, 0.88)';
       ctx.strokeStyle = 'rgba(255, 216, 138, 0.48)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(18, by - 22, this.width - 36, 42, 21);
+      ctx.roundRect(18, by - 21, this.width - 36, 42, 21);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#ffe5a3';
-      ctx.font = '800 13.5px Nunito, sans-serif';
+      ctx.font = '800 13px Nunito, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.shellBanner, this.width * 0.5, by + 4, this.width - 54);
+      ctx.fillText(this.shellBanner, this.width * 0.5, by + 5, this.width - 54);
       ctx.restore();
     }
   }
@@ -2572,9 +2638,12 @@ export class NightMissionEngine {
     this.renderCollectibles(ctx);
     this.renderOrnamentHazards(ctx);
 
-    // 4. Climbing Cat
-    const poseKey: AssetKey =
-      this.catVy < 80 ? `${this.character}-jump` : `${this.character}-run-2`;
+    // 4. Climbing Cat (happy victory pose when reaching the Golden Star Summit!)
+    const poseKey: AssetKey = this.levelEnding
+      ? `${this.character}-happy`
+      : this.catVy < 80
+        ? `${this.character}-jump`
+        : `${this.character}-run-2`;
     const catImg = assets[poseKey];
     ctx.save();
     ctx.translate(this.catX, this.catY);
@@ -3091,15 +3160,15 @@ export class NightMissionEngine {
   }
 
   private renderParticlesAndTexts(ctx: CanvasRenderingContext2D): void {
-    for (const p of this.particles) {
-      ctx.save();
-      ctx.globalAlpha = p.alpha;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.translate(p.x, p.y);
-      ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    if (this.particles.length > 0) {
+      for (const p of this.particles) {
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     for (const ft of this.floatingTexts) {

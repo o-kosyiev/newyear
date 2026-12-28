@@ -48,7 +48,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
               <span className="intro-rule-icon">🗺️</span>
               <span>
                 <strong>Пройди всі 8 рівнів:</strong> від тихої квартири, зимових дахів і ярмарку
-                до підкорення верхівки ялинки!
+                до камінної зали з Головною Ялинкою!
               </span>
             </li>
             <li>
@@ -61,15 +61,15 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <li>
               <span className="intro-rule-icon">👀</span>
               <span>
-                <strong>Котяча хитрість без стресу:</strong> крадися повз сплячу господиню,
-                вгадуй коробки й грай без жодного «Game Over»!
+                <strong>Котяча хитрість без стресу:</strong> підкорюй високу ялинку, крадися повз
+                сплячу господиню, вгадуй коробки й грай без «Game Over»!
               </span>
             </li>
             <li>
               <span className="intro-rule-icon">🎁</span>
               <span>
-                <strong>Головна нагорода:</strong> дістанься зірки на ялинці, відкрий подарунок
-                і дізнайся, де сховано справжній сюрприз!
+                <strong>Головна нагорода:</strong> застрибни на святкову ялинку у фіналі, збий
+                подарунок і дізнайся, де чекає справжній сюрприз!
               </span>
             </li>
           </ul>

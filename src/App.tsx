@@ -89,17 +89,26 @@ export const App: React.FC = () => {
     const onKeyUp = (e: KeyboardEvent) => {
       engine.handleKeyState(e.code, false);
     };
+    const onGlobalRelease = () => {
+      engine.resetActiveInputs();
+    };
 
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('pointerup', onGlobalRelease);
+    window.addEventListener('pointercancel', onGlobalRelease);
+    window.addEventListener('blur', onGlobalRelease);
 
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointerup', onGlobalRelease);
+      window.removeEventListener('pointercancel', onGlobalRelease);
+      window.removeEventListener('blur', onGlobalRelease);
       engine.destroy();
       engineRef.current = null;
     };
@@ -116,6 +125,13 @@ export const App: React.FC = () => {
     soundEngine.startMenuMusic();
     engineRef.current?.setScreen('select');
     setScreen('select');
+  }, []);
+
+  const handleBackToIntro = useCallback(() => {
+    soundEngine.playSelect();
+    soundEngine.startMenuMusic();
+    engineRef.current?.setScreen('intro');
+    setScreen('intro');
   }, []);
 
   const handleSelectCharacter = useCallback((id: CharacterId) => {
@@ -218,6 +234,7 @@ export const App: React.FC = () => {
           selectedLevel={selectedStartLevel}
           onSelectCharacter={handleSelectCharacter}
           onSelectLevel={handleSelectLevel}
+          onBackToIntro={handleBackToIntro}
           onStartMission={handleStartMission}
         />
       )}
