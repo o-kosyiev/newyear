@@ -5,7 +5,6 @@ import {
   getCharacterSecretLevel,
   isSecretLevel,
   LEVEL_LIST,
-  MURKA_SECRET_LEVEL_ID,
   TOTAL_LEVELS,
 } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
@@ -23,17 +22,17 @@ interface StartScreenProps {
 }
 
 const MURKA_PET_LINES = [
-  'Мур-мур-мур… Почухай ще за вушком! 💛',
-  'Пухнастий хвіст задоволений! 🐾✨',
-  'Мурка заряджена гризти ялинку! 🎄😹',
-  'Мрію про круасан на Майорці! 🏝️💕',
+  'Мур-мур… ще за вушком! 💛',
+  'Пухнастий хвіст тішиться! ✨',
+  'Де тут смачна ялинка? 🎄😹',
+  'Мрію про Майорку! 🏝️💕',
 ];
 
 const KURT_PET_LINES = [
-  'Пурр-мурр… Начальник задоволений! 💛',
-  'Ще трохи — і піду скидати Лего! 🧱😸',
-  'Холодильник і ванна під контролем! 🚿🐾',
-  'Мур-паркур активовано! ✨🐾',
+  'Пурр… начальник тішиться! 💛',
+  'Час скидати Лего! 🧱😸',
+  'Холодильник під охороною! 🐾',
+  'До паркуру готовий! ✨',
 ];
 
 interface PetHeart {
@@ -67,7 +66,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   useEffect(() => {
     const id = window.setInterval(() => {
       setWalkFrame((prev) => ((prev % 3) + 1) as 1 | 2 | 3);
-    }, 165);
+    }, 175);
     return () => window.clearInterval(id);
   }, []);
 
@@ -98,7 +97,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       const symbols = ['💛', '💕', '✨', '🐾'];
       const newHeart: PetHeart = {
         id: nextHeartIdRef.current++,
-        offsetX: Math.round((Math.random() - 0.5) * 76),
+        offsetX: Math.round((Math.random() - 0.5) * 70),
         symbol: symbols[nextHeartIdRef.current % symbols.length],
       };
       setHearts((prev) => [...prev.slice(-5), newHeart]);
@@ -108,15 +107,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       }
       purrTimeoutRef.current = window.setTimeout(() => {
         setIsPurring(false);
-      }, 2100);
+      }, 2000);
     },
     [onPetCat],
   );
-
-  const routeHeader =
-    maxUnlockedLevel >= TOTAL_LEVELS
-      ? 'Маршрут місії (усі 8 рівнів відкрито!) 🎄'
-      : `Маршрут місії (відкрито ${maxUnlockedLevel} із ${TOTAL_LEVELS}) 🎄`;
 
   const stageSpriteSrc = isPurring
     ? ASSET_PATHS[`${selectedCharacter}-happy`]
@@ -129,21 +123,19 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const isSecretSelected = isSecretLevel(selectedLevel);
 
   const secretButtonLabel = !secretUnlocked
-    ? '🔒 Таємний бонус-раунд котика (після 8 рівня)'
+    ? '🔒 Бонус-раунд (після 8 рівня)'
     : selectedCharacter === 'murka'
-      ? '🏝️ Таємний раунд Мурки: Літо на Майорці!'
-      : '🚿 Таємний раунд Курта: Битва з лійкою у ванні!';
+      ? '🏝️ Бонус: Літо на Майорці'
+      : '🚿 Бонус: Битва у ванні';
 
   const startCtaLabel = isSecretSelected
-    ? selectedLevel === MURKA_SECRET_LEVEL_ID
-      ? '🏝️ Почати таємний раунд Мурки!'
-      : '🚿 Почати таємний раунд Курта!'
+    ? 'Грати бонус-раунд ✨'
     : selectedLevel === 1
       ? 'Почати місію 🐾'
-      : `Грати Рівень ${selectedLevel} із ${TOTAL_LEVELS} 🐾`;
+      : `Грати рівень ${selectedLevel} 🐾`;
 
   return (
-    <div className="screen-overlay">
+    <div className="screen-overlay select-screen-overlay">
       <button
         type="button"
         className="back-intro-btn"
@@ -152,13 +144,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       >
         ← Опис
       </button>
-      <div className="screen-inner">
-        <header className="hero-header hero-header--with-back">
-          <div className="year-pill">✨ Новорічний сюрприз 2027 ✨</div>
-          <h1 className="hero-title">Нічна місія: Операція Подарунок</h1>
-          <p className="hero-subtitle">
-            Обери пухнастого агента, щоб дістатися до ялинки!
-          </p>
+      <div className="screen-inner select-screen-inner">
+        <header className="hero-header select-compact-header">
+          <h1 className="select-title">Обери пухнастого агента</h1>
         </header>
 
         <div className="cards-grid" role="radiogroup" aria-label="Вибір котика">
@@ -186,14 +174,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   />
                 </div>
                 <h2 className="cat-name">{cat.name}</h2>
-                <span className="cat-perk-pill">{cat.perkBadge}</span>
                 <p className="cat-bio">{cat.description}</p>
               </button>
             );
           })}
         </div>
 
-        {/* Bright foreground interactive petting stage */}
+        {/* Clean, airy foreground petting stage — speech bubble pops only on touch! */}
         <div
           className={`menu-pet-stage ${isPurring ? 'purring' : ''}`}
           role="button"
@@ -222,9 +209,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             }
           }}
         >
-          <div className={`pet-speech-bubble ${isPurring ? 'active' : ''}`}>
-            {isPurring ? currentSpeech : '✨ Тапни або погладь котика 🐾'}
-          </div>
+          {isPurring ? (
+            <div className="pet-speech-bubble active">{currentSpeech}</div>
+          ) : (
+            <span className="pet-idle-caption">погладь котика ✨</span>
+          )}
 
           <div className="pet-cat-figure" key={bounceTick}>
             <div className="pet-cat-glow" aria-hidden="true" />
@@ -249,7 +238,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
         <footer className="start-footer">
           <div className="level-selector-box">
-            <span className="level-selector-label">{routeHeader}</span>
+            <span className="level-selector-label">
+              {maxUnlockedLevel >= TOTAL_LEVELS
+                ? 'Рівні місії'
+                : `Рівні місії (${maxUnlockedLevel}/${TOTAL_LEVELS})`}
+            </span>
             <div className="level-chips-grid" role="radiogroup" aria-label="Вибір рівня">
               {LEVEL_LIST.map((lvl) => {
                 const locked = lvl.id > maxUnlockedLevel;

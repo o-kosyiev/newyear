@@ -174,11 +174,13 @@ export class NightMissionEngine {
 
   // Level 10 Murka's Secret Mallorca Round ("🏝️ Літо на Майорці: Оборона Сніданку") state
   private mallorcaSeagulls: MallorcaSeagull[] = [];
-  private mallorcaSpawnTimer = 0.35;
+  private mallorcaSpawnTimer = 0.45;
   private mallorcaWaveCount = 0;
-  private murkaLeapTimer = 0;
-  private murkaLeapTargetX = 0;
-  private murkaLeapTargetY = 0;
+  private murkaBalconyX = 140;
+  private murkaTargetBalconyX = 140;
+  private murkaHopTimer = 0;
+  private murkaSwatX = 0;
+  private murkaSwatY = 0;
 
   // Level progress, combos, quests & powerups
   private collected = 0;
@@ -4365,10 +4367,12 @@ export class NightMissionEngine {
   private initMurkaMallorcaLevel(): void {
     this.character = 'murka';
     this.mallorcaSeagulls.length = 0;
-    this.mallorcaSpawnTimer = 0.3;
+    this.mallorcaSpawnTimer = 0.42;
     this.mallorcaWaveCount = 0;
-    this.murkaLeapTimer = 0;
+    this.murkaHopTimer = 0;
     const home = this.getMurkaBalconyHomePos();
+    this.murkaBalconyX = home.x;
+    this.murkaTargetBalconyX = home.x;
     this.catX = home.x;
     this.catY = home.y;
     this.catFacing = 1;
@@ -4389,16 +4393,16 @@ export class NightMissionEngine {
       kind = 'boss-seagull';
     }
 
-    // Swoop in from sunny Mediterranean sky: left sky, upper sea, or right palm side!
+    // Swoop in smoothly from sunny Mediterranean sky toward the balcony breakfast table!
     const lane = Math.floor(Math.random() * 3);
-    let startX = -38;
-    let startY = 110 + Math.random() * (this.floorY * 0.34);
+    let startX = -32;
+    let startY = 135 + Math.random() * (this.floorY * 0.3);
     if (lane === 1) {
-      startX = 45 + Math.random() * (this.width - 90);
-      startY = 74;
+      startX = 48 + Math.random() * (this.width - 96);
+      startY = 86;
     } else if (lane === 2) {
-      startX = this.width + 38;
-      startY = 115 + Math.random() * (this.floorY * 0.34);
+      startX = this.width + 32;
+      startY = 135 + Math.random() * (this.floorY * 0.3);
     }
 
     const targetX =
@@ -4406,16 +4410,17 @@ export class NightMissionEngine {
         ? startX < this.width * 0.5
           ? this.width + 40
           : -40
-        : plate.x + (Math.random() - 0.5) * 26;
+        : plate.x + (Math.random() - 0.5) * 32;
     const targetY =
-      kind === 'butterfly' ? 140 + Math.random() * 140 : plate.y - 16;
+      kind === 'butterfly' ? 160 + Math.random() * 130 : plate.y - 14;
 
+    // Gentle, unhurried Mediterranean glide pace so tapping feels calm & responsive
     const baseSpeed =
       kind === 'boss-seagull'
-        ? 0.48 + Math.min(0.14, this.collected * 0.01)
+        ? 0.33 + Math.min(0.08, this.collected * 0.006)
         : kind === 'butterfly'
-          ? 0.32
-          : 0.39 + Math.min(0.14, this.collected * 0.01);
+          ? 0.24
+          : 0.26 + Math.min(0.08, this.collected * 0.006);
 
     this.mallorcaSeagulls.push({
       id: this.nextEntityId++,
@@ -4428,7 +4433,7 @@ export class NightMissionEngine {
       targetY,
       progress: 0,
       speed: baseSpeed,
-      arcHeight: kind === 'boss-seagull' ? 54 : 34 + Math.random() * 24,
+      arcHeight: kind === 'boss-seagull' ? 42 : 28 + Math.random() * 18,
       wingPhase: Math.random() * Math.PI * 2,
       facing: targetX >= startX ? 1 : -1,
       state: 'approaching',
@@ -4445,38 +4450,36 @@ export class NightMissionEngine {
 
     const home = this.getMurkaBalconyHomePos();
 
-    if (this.murkaLeapTimer > 0) {
-      this.murkaLeapTimer = Math.max(0, this.murkaLeapTimer - dt);
-      // Fast acrobatic parabolic pounce from balcony chair to the seagull and back!
-      const t = 1 - this.murkaLeapTimer / 0.38;
-      const arc = Math.sin(t * Math.PI);
-      this.catX = home.x + (this.murkaLeapTargetX - home.x) * arc;
-      this.catY = home.y + (this.murkaLeapTargetY - home.y) * arc - arc * 26;
-    } else {
-      this.catX += (home.x - this.catX) * Math.min(1, dt * 14);
-      this.catY += (home.y - this.catY) * Math.min(1, dt * 14);
+    if (this.murkaHopTimer > 0) {
+      this.murkaHopTimer = Math.max(0, this.murkaHopTimer - dt);
     }
+
+    // Smooth, unhurried horizontal gliding along the balcony terrace (just like Kurt on the bathtub rim!)
+    this.murkaBalconyX +=
+      (this.murkaTargetBalconyX - this.murkaBalconyX) * Math.min(1, dt * 6.2);
+    this.catX = this.murkaBalconyX;
+    this.catY = home.y;
 
     this.mallorcaSpawnTimer -= dt;
     if (this.mallorcaSpawnTimer <= 0) {
-      const maxApproaching = this.collected >= 6 ? 2 : 1;
+      const maxApproaching = this.collected >= 7 ? 2 : 1;
       const currentApproaching = this.mallorcaSeagulls.filter(
         (g) => g.state === 'approaching' && g.kind !== 'butterfly',
       ).length;
       if (currentApproaching < maxApproaching) {
         this.spawnMallorcaEntity();
       }
-      this.mallorcaSpawnTimer = this.collected >= 8 ? 0.62 : 0.85;
+      this.mallorcaSpawnTimer = this.collected >= 8 ? 0.92 : 1.15;
     }
 
     for (const g of this.mallorcaSeagulls) {
-      g.wingPhase += dt * (g.state === 'fleeing' ? 22 : 11);
+      g.wingPhase += dt * (g.state === 'fleeing' ? 14 : 7.5);
 
       if (g.state === 'approaching') {
         g.progress += g.speed * dt;
         const p = Math.min(1, g.progress);
         const zig =
-          g.kind === 'boss-seagull' ? Math.sin(p * Math.PI * 3) * 24 : 0;
+          g.kind === 'boss-seagull' ? Math.sin(p * Math.PI * 2.5) * 18 : 0;
         g.x = g.startX + (g.targetX - g.startX) * p + zig;
         g.y =
           g.startY +
@@ -4487,16 +4490,16 @@ export class NightMissionEngine {
         if (g.progress >= 1) {
           if (g.kind === 'butterfly') {
             g.state = 'fleeing';
-            g.vx = g.facing * 180;
-            g.vy = -80;
+            g.vx = g.facing * 135;
+            g.vy = -55;
           } else {
             // Seagull reached the breakfast plate! Steals 1 crumb (zero stress, never Game Over!)
             g.state = 'snatched';
-            g.vx = g.x < this.width * 0.5 ? -260 : 260;
-            g.vy = -210;
+            g.vx = g.x < this.width * 0.5 ? -195 : 195;
+            g.vy = -155;
             g.facing = g.vx >= 0 ? 1 : -1;
             this.collected = Math.max(0, this.collected - 1);
-            this.screenBounceY = 5;
+            this.screenBounceY = 4;
             soundEngine.playBump();
             this.spawnSparkles(g.x, g.y, '#ffb6c1', 12);
             this.addFloatingText(
@@ -4511,17 +4514,17 @@ export class NightMissionEngine {
       } else {
         g.x += g.vx * dt;
         g.y += g.vy * dt;
-        g.vy -= 140 * dt;
+        g.vy -= 85 * dt;
       }
     }
 
-    // Orient Murka toward the closest approaching seagull when perched
-    if (this.murkaLeapTimer <= 0) {
+    // Orient Murka calmly toward the closest approaching seagull when perched
+    if (this.murkaHopTimer <= 0) {
       const threat = this.mallorcaSeagulls
         .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
         .sort((a, b) => b.progress - a.progress)[0];
       if (threat) {
-        this.catFacing = threat.x >= this.catX ? 1 : -1;
+        this.catFacing = threat.x >= this.murkaBalconyX ? 1 : -1;
       } else {
         this.catFacing = 1;
       }
@@ -4539,7 +4542,7 @@ export class NightMissionEngine {
 
   private handleMurkaMallorcaTap(localX: number, localY: number): void {
     let best: MallorcaSeagull | null = null;
-    let bestDist = 84;
+    let bestDist = 86;
 
     for (const g of this.mallorcaSeagulls) {
       if (g.state !== 'approaching') continue;
@@ -4553,26 +4556,34 @@ export class NightMissionEngine {
     if (best) {
       this.pounceOnSeagull(best);
     } else {
-      // Playful empty-air hop if tapping open sky!
-      this.catFacing = localX >= this.catX ? 1 : -1;
-      this.murkaLeapTimer = 0.24;
-      this.murkaLeapTargetX =
-        this.catX + Math.sign(localX - this.catX) * Math.min(70, Math.abs(localX - this.catX));
-      this.murkaLeapTargetY = Math.max(120, Math.min(this.floorY - 50, localY));
+      // Gentle playful hop along the balcony terrace (smooth, never teleporting!)
+      this.catFacing = localX >= this.murkaBalconyX ? 1 : -1;
+      this.murkaTargetBalconyX = Math.max(
+        56,
+        Math.min(this.width - 56, localX - this.catFacing * 24),
+      );
+      this.murkaHopTimer = 0.44;
+      this.murkaSwatX = localX;
+      this.murkaSwatY = localY;
       soundEngine.playJump(false);
     }
   }
 
   private pounceOnSeagull(g: MallorcaSeagull): void {
-    this.catFacing = g.x >= this.catX ? 1 : -1;
-    this.murkaLeapTimer = 0.38;
-    this.murkaLeapTargetX = g.x;
-    this.murkaLeapTargetY = g.y + 18;
+    this.catFacing = g.x >= this.murkaBalconyX ? 1 : -1;
+    // Smooth horizontal target along the balcony + gentle graceful hop (like Kurt on the bathtub!)
+    this.murkaTargetBalconyX = Math.max(
+      56,
+      Math.min(this.width - 56, g.x - this.catFacing * 28),
+    );
+    this.murkaHopTimer = 0.54;
+    this.murkaSwatX = g.x;
+    this.murkaSwatY = g.y;
 
     if (g.kind === 'butterfly') {
       g.state = 'fleeing';
-      g.vx = g.x < this.width * 0.5 ? -210 : 210;
-      g.vy = -160;
+      g.vx = g.x < this.width * 0.5 ? -160 : 160;
+      g.vy = -120;
       soundEngine.playSelect();
       this.spawnSparkles(g.x, g.y, '#ffe680', 12);
       this.addFloatingText(g.x, g.y - 22, 'Ой, це літній метелик! 🦋😸', '#fff2b2');
@@ -4580,15 +4591,14 @@ export class NightMissionEngine {
     }
 
     g.state = 'fleeing';
-    g.vx = g.x < this.width * 0.5 ? -320 : 320;
-    g.vy = -240;
+    g.vx = g.x < this.width * 0.5 ? -220 : 220;
+    g.vy = -165;
     g.facing = g.vx >= 0 ? 1 : -1;
 
-    this.screenBounceY = -5;
-    soundEngine.playJump(true);
+    this.screenBounceY = -4;
+    soundEngine.playJump(false);
     soundEngine.playSeagullSquawk();
 
-    // Puff of white seagull feathers & sunny gold sparkles!
     this.spawnSparkles(g.x, g.y, '#ffffff', 16);
     this.spawnSparkles(g.x, g.y, '#ffd166', 12);
 
@@ -4707,36 +4717,49 @@ export class NightMissionEngine {
       this.drawMallorcaFlyer(ctx, g);
     }
 
-    // 5. MURKA leaping mid-air to shoo seagulls OR guarding the table!
-    const isLeaping = this.murkaLeapTimer > 0;
+    // 5. MURKA gliding smoothly along the balcony & doing a soft graceful hop (just like Kurt on the bathtub!)
+    const isHopping = this.murkaHopTimer > 0;
     const murkaImg =
-      assets[isLeaping ? 'murka-jump' : 'murka-happy'] || assets['murka-innocent'];
+      assets[isHopping ? 'murka-jump' : 'murka-happy'] || assets['murka-innocent'];
+
+    const hopLift = isHopping
+      ? Math.sin((1 - this.murkaHopTimer / 0.54) * Math.PI) * 52
+      : 0;
+    const shadowScale = Math.max(0.55, 1 - hopLift / 115);
 
     ctx.save();
-    if (!isLeaping) {
-      ctx.fillStyle = 'rgba(60, 28, 14, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(this.catX, this.catY + 2, 26, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.translate(this.catX, this.catY);
+    ctx.fillStyle = 'rgba(60, 28, 14, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(
+      this.murkaBalconyX,
+      home.y + 2,
+      26 * shadowScale,
+      6 * shadowScale,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+
+    ctx.translate(this.murkaBalconyX, home.y - hopLift);
     ctx.scale(this.catFacing, 1);
-    if (isLeaping) {
-      if (murkaImg) ctx.drawImage(murkaImg, -54, -76, 108, 86);
+    if (isHopping) {
+      if (murkaImg) ctx.drawImage(murkaImg, -52, -82, 104, 84);
     } else {
-      const bob = Math.sin(this.elapsed * 4.5) * 2;
+      const bob = Math.sin(this.elapsed * 3.8) * 2;
       if (murkaImg) ctx.drawImage(murkaImg, -46, -88 + bob, 92, 92);
     }
     ctx.restore();
 
-    // Sunny paw-swat swoosh arc when Murka intercepts a seagull!
-    if (isLeaping && this.murkaLeapTimer > 0.16) {
+    // Sunny paw-swat swoosh arc right where the seagull was shooed!
+    if (isHopping && this.murkaHopTimer > 0.16) {
       ctx.save();
+      ctx.globalAlpha = Math.min(1, (this.murkaHopTimer - 0.16) * 3.5);
       ctx.strokeStyle = '#ffe066';
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(this.murkaLeapTargetX, this.murkaLeapTargetY - 12, 26, -0.9, 1.2);
+      ctx.arc(this.murkaSwatX, this.murkaSwatY, 26, -0.9, 1.2);
       ctx.stroke();
       ctx.restore();
     }
