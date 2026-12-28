@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { FinaleOverlay } from './components/FinaleOverlay';
 import { HudBar } from './components/HudBar';
 import { IntroScreen } from './components/IntroScreen';
 import { LevelTransitionModal } from './components/LevelTransitionModal';
+import { PauseModal } from './components/PauseModal';
+import { PreloaderScreen } from './components/PreloaderScreen';
 import { SoundToggle } from './components/SoundToggle';
 import { StartScreen } from './components/StartScreen';
-import { preloadAllAssets } from './game/assets';
+import { areAssetsReady, preloadAllAssets } from './game/assets';
 import { NightMissionEngine } from './game/engine';
 import { TOTAL_LEVELS } from './game/levels';
+import { loadProgress, saveProgress } from './game/storage';
 import type { CharacterId, GameScreen, HudSnapshot, LevelId } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -29,21 +32,52 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 export const App: React.FC = () => {
+  const initialSaved = useMemo(() => loadProgress(), []);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<NightMissionEngine | null>(null);
+  const screenRef = useRef<GameScreen>('intro');
+  const menuPointerDownRef = useRef<boolean>(false);
 
-  const [selectedCharacter, setSelectedCharacter] = useState<CharacterId>('murka');
-  const [selectedStartLevel, setSelectedStartLevel] = useState<LevelId>(1);
+  const [assetsReady, setAssetsReady] = useState<boolean>(() => areAssetsReady());
+  const [loadPercent, setLoadPercent] = useState<number>(() => (areAssetsReady() ? 100 : 0));
+
+  const [maxUnlockedLevel, setMaxUnlockedLevel] = useState<LevelId>(
+    initialSaved.maxUnlockedLevel,
+  );
+  const [selectedCharacter, setSelectedCharacter] = useState<CharacterId>(
+    initialSaved.selectedCharacter,
+  );
+  const [selectedStartLevel, setSelectedStartLevel] = useState<LevelId>(
+    initialSaved.selectedLevel,
+  );
+  const [activeLevel, setActiveLevel] = useState<LevelId>(initialSaved.selectedLevel);
   const [screen, setScreen] = useState<GameScreen>('intro');
+  const [paused, setPaused] = useState<boolean>(false);
   const [completedLevel, setCompletedLevel] = useState<LevelId>(1);
-  const [muted, setMuted] = useState<boolean>(false);
+  const [muted, setMuted] = useState<boolean>(initialSaved.muted);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
   useEffect(() => {
-    void preloadAllAssets();
-    // Attempt menu jingle playback immediately; iOS Safari will unlock on first tap
+    screenRef.current = screen;
+  }, [screen]);
+
+  useEffect(() => {
+    soundEngine.setMuted(initialSaved.muted);
+    let cancelled = false;
+    void preloadAllAssets((pct) => {
+      if (!cancelled) setLoadPercent(pct);
+    }).then(() => {
+      if (!cancelled) {
+        setLoadPercent(100);
+        setAssetsReady(true);
+      }
+    });
     soundEngine.startMenuMusic();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSaved.muted]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -53,9 +87,20 @@ export const App: React.FC = () => {
       onHudUpdate: (snapshot) => setHud(snapshot),
       onLevelClear: (lvl) => {
         setCompletedLevel(lvl);
+        setPaused(false);
+        const unlockedNext = Math.min(TOTAL_LEVELS, lvl + 1) as LevelId;
+        const updated = saveProgress({
+          maxUnlockedLevel: unlockedNext,
+          selectedLevel: unlockedNext,
+        });
+        setMaxUnlockedLevel(updated.maxUnlockedLevel);
+        setSelectedStartLevel(updated.selectedLevel);
         setScreen('level-clear');
       },
       onEnterTreeFinale: () => {
+        setPaused(false);
+        saveProgress({ maxUnlockedLevel: TOTAL_LEVELS as LevelId });
+        setMaxUnlockedLevel(TOTAL_LEVELS as LevelId);
         setScreen('finale-tree');
       },
       onTreeFinaleComplete: () => {
@@ -63,11 +108,26 @@ export const App: React.FC = () => {
       },
     });
 
+    engine.setCharacter(initialSaved.selectedCharacter);
+    engine.setPreviewLevel(initialSaved.selectedLevel);
     engineRef.current = engine;
     engine.startLoop();
 
     const onResize = () => engine.handleResize();
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && screenRef.current === 'playing') {
+        e.preventDefault();
+        setPaused((prev) => {
+          const next = !prev;
+          engine.setPaused(next);
+          soundEngine.setGameplayPaused(next);
+          return next;
+        });
+        return;
+      }
+
+      if (engine.isPaused()) return;
+
       if (
         e.code === 'Space' ||
         e.code === 'ArrowUp' ||
@@ -90,7 +150,22 @@ export const App: React.FC = () => {
       engine.handleKeyState(e.code, false);
     };
     const onGlobalRelease = () => {
+      menuPointerDownRef.current = false;
       engine.resetActiveInputs();
+    };
+    const triggerAutoPause = () => {
+      menuPointerDownRef.current = false;
+      engine.resetActiveInputs();
+      if (screenRef.current === 'playing') {
+        engine.setPaused(true);
+        soundEngine.setGameplayPaused(true);
+        setPaused(true);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        triggerAutoPause();
+      }
     };
 
     window.addEventListener('resize', onResize);
@@ -99,7 +174,9 @@ export const App: React.FC = () => {
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('pointerup', onGlobalRelease);
     window.addEventListener('pointercancel', onGlobalRelease);
-    window.addEventListener('blur', onGlobalRelease);
+    window.addEventListener('blur', triggerAutoPause);
+    window.addEventListener('pagehide', triggerAutoPause);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('resize', onResize);
@@ -108,11 +185,13 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointerup', onGlobalRelease);
       window.removeEventListener('pointercancel', onGlobalRelease);
-      window.removeEventListener('blur', onGlobalRelease);
+      window.removeEventListener('blur', triggerAutoPause);
+      window.removeEventListener('pagehide', triggerAutoPause);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       engine.destroy();
       engineRef.current = null;
     };
-  }, []);
+  }, [initialSaved.selectedCharacter, initialSaved.selectedLevel]);
 
   const handleWakeMenuAudio = useCallback(() => {
     soundEngine.unlock();
@@ -123,9 +202,10 @@ export const App: React.FC = () => {
     soundEngine.unlock();
     soundEngine.playSelect();
     soundEngine.startMenuMusic();
+    engineRef.current?.setPreviewLevel(selectedStartLevel);
     engineRef.current?.setScreen('select');
     setScreen('select');
-  }, []);
+  }, [selectedStartLevel]);
 
   const handleBackToIntro = useCallback(() => {
     soundEngine.playSelect();
@@ -138,32 +218,78 @@ export const App: React.FC = () => {
     soundEngine.playSelect();
     soundEngine.startMenuMusic();
     setSelectedCharacter(id);
+    saveProgress({ selectedCharacter: id });
     engineRef.current?.setCharacter(id);
   }, []);
 
-  const handleSelectLevel = useCallback((lvl: LevelId) => {
-    soundEngine.playSelect();
-    soundEngine.startMenuMusic();
-    setSelectedStartLevel(lvl);
-    engineRef.current?.setPreviewLevel(lvl);
-  }, []);
+  const handleSelectLevel = useCallback(
+    (lvl: LevelId) => {
+      if (lvl > maxUnlockedLevel) return;
+      soundEngine.playSelect();
+      soundEngine.startMenuMusic();
+      setSelectedStartLevel(lvl);
+      saveProgress({ selectedLevel: lvl });
+      engineRef.current?.setPreviewLevel(lvl);
+    },
+    [maxUnlockedLevel],
+  );
 
   const handleStartMission = useCallback(() => {
+    const startLvl = Math.min(selectedStartLevel, maxUnlockedLevel) as LevelId;
     soundEngine.unlock();
-    // Stops indian-jingle-bells.mp3 and starts synthesized level music!
-    soundEngine.startMusic(selectedStartLevel);
+    soundEngine.startMusic(startLvl);
+    setPaused(false);
+    setActiveLevel(startLvl);
+    saveProgress({ selectedCharacter, selectedLevel: startLvl });
     engineRef.current?.setCharacter(selectedCharacter);
-    engineRef.current?.startLevel(selectedStartLevel);
+    engineRef.current?.startLevel(startLvl);
     setScreen('playing');
-  }, [selectedCharacter, selectedStartLevel]);
+  }, [maxUnlockedLevel, selectedCharacter, selectedStartLevel]);
 
   const handleContinueNextLevel = useCallback(() => {
     soundEngine.unlock();
     const nextLvl = Math.min(TOTAL_LEVELS, completedLevel + 1) as LevelId;
     soundEngine.setLevelMood(nextLvl);
+    setPaused(false);
+    setActiveLevel(nextLvl);
+    saveProgress({ selectedLevel: nextLvl });
     engineRef.current?.startLevel(nextLvl);
     setScreen('playing');
   }, [completedLevel]);
+
+  const handlePauseGame = useCallback(() => {
+    if (screen !== 'playing') return;
+    soundEngine.playSelect();
+    engineRef.current?.setPaused(true);
+    soundEngine.setGameplayPaused(true);
+    setPaused(true);
+  }, [screen]);
+
+  const handleResumeGame = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    engineRef.current?.setPaused(false);
+    soundEngine.setGameplayPaused(false);
+    setPaused(false);
+  }, []);
+
+  const handleRestartCurrentLevel = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.setGameplayPaused(false);
+    setPaused(false);
+    engineRef.current?.startLevel(activeLevel);
+  }, [activeLevel]);
+
+  const handleQuitToMenu = useCallback(() => {
+    soundEngine.playSelect();
+    soundEngine.startMenuMusic();
+    setPaused(false);
+    engineRef.current?.setPaused(false);
+    engineRef.current?.setPreviewLevel(selectedStartLevel);
+    engineRef.current?.setScreen('select');
+    setScreen('select');
+  }, [selectedStartLevel]);
 
   const handleGiftOpened = useCallback(() => {
     setScreen('gift-card');
@@ -171,11 +297,11 @@ export const App: React.FC = () => {
 
   const handlePlayOtherCat = useCallback(() => {
     soundEngine.playSelect();
-    // Back on Page 2 (Character Select) -> switch back to indian-jingle-bells.mp3!
     soundEngine.startMenuMusic();
     const nextCat: CharacterId = selectedCharacter === 'murka' ? 'kurt' : 'murka';
     setSelectedCharacter(nextCat);
     setSelectedStartLevel(1);
+    saveProgress({ selectedCharacter: nextCat, selectedLevel: 1 });
     engineRef.current?.setCharacter(nextCat);
     engineRef.current?.setPreviewLevel(1);
     engineRef.current?.setScreen('select');
@@ -185,27 +311,50 @@ export const App: React.FC = () => {
   const handleToggleMute = useCallback(() => {
     const nowMuted = soundEngine.toggleMute();
     setMuted(nowMuted);
+    saveProgress({ muted: nowMuted });
   }, []);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (screen === 'select' || screen === 'intro') {
+        const targetEl = e.target as HTMLElement | null;
+        if (!targetEl?.closest('button')) {
+          menuPointerDownRef.current = true;
+          const petted = engineRef.current?.handleMenuPointer(e.clientX, e.clientY, false);
+          if (petted) {
+            soundEngine.unlock();
+            soundEngine.startMenuMusic();
+          }
+        }
+        return;
+      }
+
+      if (paused) return;
       if (screen !== 'playing' && screen !== 'finale-tree') return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('button')) return;
+
       e.preventDefault();
       soundEngine.unlock();
       engineRef.current?.handlePointerDown(e.clientX, e.clientY);
     },
-    [screen],
+    [paused, screen],
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (screen !== 'playing') return;
+      if ((screen === 'select' || screen === 'intro') && menuPointerDownRef.current) {
+        engineRef.current?.handleMenuPointer(e.clientX, e.clientY, true);
+        return;
+      }
+      if (paused || screen !== 'playing') return;
       engineRef.current?.handlePointerMove(e.clientX);
     },
-    [screen],
+    [paused, screen],
   );
 
   const handlePointerUp = useCallback(() => {
+    menuPointerDownRef.current = false;
     engineRef.current?.handlePointerUp();
   }, []);
 
@@ -219,19 +368,33 @@ export const App: React.FC = () => {
     >
       <canvas ref={canvasRef} className="game-canvas" />
 
+      {!assetsReady && <PreloaderScreen percent={loadPercent} />}
+
       <SoundToggle muted={muted} onToggle={handleToggleMute} />
 
-      {screen === 'intro' && (
+      {screen === 'playing' && !paused && (
+        <button
+          type="button"
+          className="pause-toggle"
+          onClick={handlePauseGame}
+          aria-label="Призупинити гру"
+        >
+          ⏸
+        </button>
+      )}
+
+      {assetsReady && screen === 'intro' && (
         <IntroScreen
           onWakeAudio={handleWakeMenuAudio}
           onProceedToSelect={handleProceedToSelect}
         />
       )}
 
-      {screen === 'select' && (
+      {assetsReady && screen === 'select' && (
         <StartScreen
           selectedCharacter={selectedCharacter}
           selectedLevel={selectedStartLevel}
+          maxUnlockedLevel={maxUnlockedLevel}
           onSelectCharacter={handleSelectCharacter}
           onSelectLevel={handleSelectLevel}
           onBackToIntro={handleBackToIntro}
@@ -240,6 +403,16 @@ export const App: React.FC = () => {
       )}
 
       {screen === 'playing' && <HudBar character={selectedCharacter} hud={hud} />}
+
+      {screen === 'playing' && paused && (
+        <PauseModal
+          character={selectedCharacter}
+          level={activeLevel}
+          onResume={handleResumeGame}
+          onRestartLevel={handleRestartCurrentLevel}
+          onQuitToMenu={handleQuitToMenu}
+        />
+      )}
 
       {screen === 'level-clear' && (
         <LevelTransitionModal

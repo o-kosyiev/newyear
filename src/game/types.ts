@@ -27,6 +27,7 @@ export interface CharacterProfile {
   id: CharacterId;
   name: string;
   description: string;
+  perkBadge: string;
   sparkleColor: string;
   accentColor: string;
 }
@@ -125,7 +126,7 @@ export interface FallingEntity {
   done: boolean;
 }
 
-// Level 8: Vertical Doodle Jump Branch / Shelf entity
+// Level 5: Vertical Doodle Jump Branch / Shelf entity
 export interface DoodleBranch {
   id: number;
   x: number;
@@ -134,8 +135,41 @@ export interface DoodleBranch {
   kind: 'pine-branch' | 'wood-shelf' | 'moving-branch' | 'snow-fragile';
   vx: number;
   hasPillow: boolean;
+  hasLego?: boolean;
+  legoKnocked?: boolean;
+  hasBuddy?: boolean;
+  buddyGreeted?: boolean;
   broken: boolean;
   bounceAnim: number;
+}
+
+export type QuirkPropKind = 'lego-figure' | 'shower-head' | 'chew-tree' | 'kurt-fridge';
+
+export interface CatQuirkProp {
+  id: number;
+  kind: QuirkPropKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  triggered: boolean;
+  doorbellRung?: boolean;
+  vx: number;
+  vy: number;
+  rot: number;
+  rotSpeed: number;
+  swingAngle: number;
+  swingVel: number;
+  colorVariant: number;
+}
+
+export interface BuddyCameo {
+  id: number;
+  x: number;
+  y: number;
+  spot: 'cabinet-lego' | 'spruce-nibble' | 'chimney' | 'market-window' | 'hearth-rug';
+  greeted: boolean;
+  waveAnim: number;
 }
 
 // Level 7: Shell Game Gift Box entity

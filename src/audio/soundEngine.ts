@@ -4,6 +4,10 @@ type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext;
 };
 
+const MENU_TARGET_VOL = 0.62;
+const LEVEL_MASTER_GAIN = 0.85;
+const CROSSFADE_MS = 350;
+
 // 8 distinct cozy music-box melodies matching each level's scenery & mood
 const MELODIES: Record<LevelId, number[]> = {
   1: [
@@ -51,29 +55,52 @@ class CozySoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private menuAudio: HTMLAudioElement | null = null;
+  private menuFadeTimer: number | null = null;
   private audioMode: 'menu' | 'level' = 'menu';
   private muted = false;
+  private gameplayPaused = false;
   private unlocked = false;
   private musicTimer: number | null = null;
   private stepIndex = 0;
   private currentLevel: LevelId = 1;
   private musicPlaying = false;
+  private lastPurrAt = 0;
 
   constructor() {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+          this.clearMenuFade();
           this.pauseLoopOnly();
           this.menuAudio?.pause();
         } else if (!this.muted) {
           if (this.audioMode === 'menu') {
-            this.playMenuElement();
-          } else if (this.musicPlaying) {
+            this.playMenuElement(true);
+          } else if (this.musicPlaying && !this.gameplayPaused) {
             this.resumeContextIfNeeded();
             this.startLoopTimer();
           }
         }
       });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pageshow', () => {
+        if (!this.muted && !document.hidden) {
+          this.resumeContextIfNeeded();
+          if (this.audioMode === 'menu') {
+            this.playMenuElement(true);
+          } else if (this.musicPlaying && !this.gameplayPaused) {
+            this.startLoopTimer();
+          }
+        }
+      });
+    }
+  }
+
+  private clearMenuFade(): void {
+    if (this.menuFadeTimer !== null) {
+      window.clearInterval(this.menuFadeTimer);
+      this.menuFadeTimer = null;
     }
   }
 
@@ -83,28 +110,95 @@ class CozySoundEngine {
       const audio = new Audio('./assets/indian-jingle-bells.mp3');
       audio.loop = true;
       audio.preload = 'auto';
-      audio.volume = 0.62;
+      try {
+        audio.volume = MENU_TARGET_VOL;
+      } catch {
+        // Ignore read-only volume on older iOS devices
+      }
       audio.muted = this.muted;
       this.menuAudio = audio;
     }
     return this.menuAudio;
   }
 
-  private playMenuElement(): void {
+  private fadeMenuAudioTo(targetVol: number, durationMs: number, stopOnComplete: boolean): void {
+    const audio = this.menuAudio;
+    if (!audio) return;
+    this.clearMenuFade();
+
+    let currentVol = audio.volume;
+    try {
+      const probe = Math.max(0, Math.min(1, currentVol));
+      audio.volume = probe;
+    } catch {
+      if (stopOnComplete) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      return;
+    }
+
+    const steps = Math.max(1, Math.round(durationMs / 25));
+    let step = 0;
+    const startVol = currentVol;
+
+    this.menuFadeTimer = window.setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      const nextVol = startVol + (targetVol - startVol) * t;
+      try {
+        audio.volume = Math.max(0, Math.min(1, nextVol));
+      } catch {
+        // Ignore if hardware-locked
+      }
+      if (t >= 1) {
+        this.clearMenuFade();
+        if (stopOnComplete && this.audioMode !== 'menu') {
+          audio.pause();
+          audio.currentTime = 0;
+        }
+      }
+    }, 25);
+  }
+
+  private playMenuElement(withFadeIn = false): void {
     const audio = this.ensureMenuAudio();
     if (!audio || this.muted || this.audioMode !== 'menu') return;
+    this.clearMenuFade();
     audio.muted = false;
+
     if (audio.paused) {
-      void audio.play().catch(() => {
-        // Autoplay before first user tap on iOS Safari; will start on first gesture
-      });
+      if (withFadeIn) {
+        try {
+          audio.volume = 0.04;
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          audio.volume = MENU_TARGET_VOL;
+        } catch {
+          // Ignore
+        }
+      }
+      void audio
+        .play()
+        .then(() => {
+          if (withFadeIn && this.audioMode === 'menu' && !this.muted) {
+            this.fadeMenuAudioTo(MENU_TARGET_VOL, CROSSFADE_MS, false);
+          }
+        })
+        .catch(() => {
+          // Autoplay before first user tap on iOS Safari; will start on first gesture
+        });
+    } else if (withFadeIn) {
+      this.fadeMenuAudioTo(MENU_TARGET_VOL, CROSSFADE_MS, false);
     }
   }
 
-  private stopMenuElement(): void {
-    if (!this.menuAudio) return;
-    this.menuAudio.pause();
-    this.menuAudio.currentTime = 0;
+  private crossfadeOutMenuElement(): void {
+    if (!this.menuAudio || this.menuAudio.paused) return;
+    this.fadeMenuAudioTo(0, CROSSFADE_MS, true);
   }
 
   private ensureContext(): AudioContext | null {
@@ -114,7 +208,7 @@ class CozySoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.85;
+      this.masterGain.gain.value = this.muted ? 0 : LEVEL_MASTER_GAIN;
       this.masterGain.connect(this.ctx.destination);
     }
     return this.ctx;
@@ -124,9 +218,7 @@ class CozySoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
+    this.resumeContextIfNeeded();
 
     if (!this.unlocked) {
       try {
@@ -142,14 +234,34 @@ class CozySoundEngine {
     }
   }
 
-  private resumeContextIfNeeded(): void {
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+  public resumeContextIfNeeded(): void {
+    if (!this.ctx) return;
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      void this.ctx.resume().catch(() => {
+        // Will retry on next user tap
+      });
     }
   }
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : LEVEL_MASTER_GAIN, now);
+    }
+    if (this.menuAudio) {
+      this.menuAudio.muted = this.muted;
+      if (this.muted) this.menuAudio.pause();
+    }
+    if (this.muted) {
+      this.pauseLoopOnly();
+    }
   }
 
   public toggleMute(): boolean {
@@ -158,58 +270,92 @@ class CozySoundEngine {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, now, 0.04);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : LEVEL_MASTER_GAIN, now, 0.05);
     }
     if (this.menuAudio) {
       this.menuAudio.muted = this.muted;
     }
     if (this.muted) {
+      this.clearMenuFade();
       this.pauseLoopOnly();
       this.menuAudio?.pause();
     } else if (this.audioMode === 'menu') {
-      this.playMenuElement();
-    } else if (this.musicPlaying) {
+      this.playMenuElement(true);
+    } else if (this.musicPlaying && !this.gameplayPaused) {
+      this.resumeContextIfNeeded();
       this.startLoopTimer();
     }
     return this.muted;
+  }
+
+  public setGameplayPaused(paused: boolean): void {
+    this.gameplayPaused = paused;
+    if (this.audioMode !== 'level') return;
+    if (paused) {
+      this.pauseLoopOnly();
+    } else if (this.musicPlaying && !this.muted) {
+      this.resumeContextIfNeeded();
+      this.startLoopTimer();
+    }
   }
 
   /**
    * Plays indian-jingle-bells.mp3 ONLY on Page 1 (Intro) and Page 2 (Character Select).
    */
   public startMenuMusic(): void {
+    const wasLevel = this.audioMode === 'level';
     this.audioMode = 'menu';
+    this.gameplayPaused = false;
     this.musicPlaying = false;
     this.pauseLoopOnly();
-    this.playMenuElement();
+    this.playMenuElement(wasLevel);
   }
 
   public setLevelMood(level: LevelId): void {
     const changed = this.currentLevel !== level;
     this.currentLevel = level;
-    if (changed && this.audioMode === 'level' && this.musicPlaying && !this.muted) {
+    if (
+      changed &&
+      this.audioMode === 'level' &&
+      this.musicPlaying &&
+      !this.gameplayPaused &&
+      !this.muted
+    ) {
       this.pauseLoopOnly();
       this.startLoopTimer();
     }
   }
 
   /**
-   * Stops indian-jingle-bells.mp3 and starts the synthesized Web Audio melody for gameplay levels.
+   * Smoothly crossfades out indian-jingle-bells.mp3 (~350ms) and fades in synthesized Web Audio melody.
    */
   public startMusic(level: LevelId = 1): void {
     this.audioMode = 'level';
-    this.stopMenuElement();
+    this.gameplayPaused = false;
+    this.crossfadeOutMenuElement();
     this.currentLevel = level;
     this.musicPlaying = true;
     if (this.muted) return;
+
     this.unlock();
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(0.05, now);
+      this.masterGain.gain.linearRampToValueAtTime(LEVEL_MASTER_GAIN, now + CROSSFADE_MS / 1000);
+    }
     this.startLoopTimer();
   }
 
   public stopMusic(): void {
     this.musicPlaying = false;
+    this.gameplayPaused = false;
     this.pauseLoopOnly();
-    this.stopMenuElement();
+    this.clearMenuFade();
+    if (this.menuAudio) {
+      this.menuAudio.pause();
+      this.menuAudio.currentTime = 0;
+    }
   }
 
   private pauseLoopOnly(): void {
@@ -220,7 +366,7 @@ class CozySoundEngine {
   }
 
   private startLoopTimer(): void {
-    if (this.musicTimer !== null || this.muted) return;
+    if (this.musicTimer !== null || this.muted || this.gameplayPaused) return;
     const stepMsMap: Record<LevelId, number> = {
       1: 335,
       2: 310,
@@ -239,7 +385,7 @@ class CozySoundEngine {
   private playMusicStep(): void {
     const ctx = this.ctx;
     const out = this.masterGain;
-    if (!ctx || !out || this.muted || ctx.state !== 'running') return;
+    if (!ctx || !out || this.muted || this.gameplayPaused || ctx.state !== 'running') return;
 
     const melody = MELODIES[this.currentLevel];
     const freq = melody[this.stepIndex % melody.length];
@@ -309,6 +455,160 @@ class CozySoundEngine {
     const now = ctx.currentTime;
     this.playBellNote(587.33, now, 0.11, 0.22);
     this.playBellNote(880.0, now + 0.06, 0.1, 0.28);
+  }
+
+  /**
+   * Warm, cozy synthesized cat purr (25 Hz rumble modulation) when petting Murka or Kurt!
+   */
+  public playPurr(): void {
+    this.unlock();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const nowMs = performance.now();
+    if (nowMs - this.lastPurrAt < 580) return;
+    this.lastPurrAt = nowMs;
+
+    const now = ctx.currentTime;
+    const dur = 0.68;
+
+    const carrier = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoDepth = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const modGain = ctx.createGain();
+    const env = ctx.createGain();
+
+    carrier.type = 'sawtooth';
+    carrier.frequency.setValueAtTime(56, now);
+    carrier.frequency.linearRampToValueAtTime(64, now + dur * 0.55);
+    carrier.frequency.linearRampToValueAtTime(52, now + dur);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(195, now);
+    filter.Q.setValueAtTime(2.4, now);
+
+    // 25 Hz AM purr rattle
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(25, now);
+    lfoDepth.gain.setValueAtTime(0.11, now);
+    modGain.gain.setValueAtTime(0.13, now);
+
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.95, now + 0.09);
+    env.gain.setValueAtTime(0.9, now + dur - 0.16);
+    env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(modGain.gain);
+
+    carrier.connect(filter);
+    filter.connect(modGain);
+    modGain.connect(env);
+    env.connect(out);
+
+    carrier.start(now);
+    lfo.start(now);
+    carrier.stop(now + dur + 0.03);
+    lfo.stop(now + dur + 0.03);
+
+    // Tiny affectionate soft chirp overtone
+    this.playBellNote(659.25, now + 0.08, 0.045, 0.24);
+  }
+
+  /**
+   * Classic home two-tone doorbell ("Дзінь-дон!") triggering Kurt's fridge dash!
+   */
+  public playDoorbell(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || this.muted) return;
+    const now = ctx.currentTime;
+    this.playBellNote(659.25, now, 0.17, 0.42); // E5 Ding
+    this.playBellNote(523.25, now + 0.24, 0.18, 0.62); // C5 Dong
+  }
+
+  /**
+   * Playful plastic LEGO brick tumble clatter when knocked off a shelf!
+   */
+  public playLegoClatter(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    const clicks = [980, 1340, 830, 1160];
+    clicks.forEach((freq, idx) => {
+      const t = now + idx * 0.048;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.58, t + 0.042);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.055);
+    });
+  }
+
+  /**
+   * Metallic hollow shower hose bat + droplet sparkles when Kurt swats the showerhead!
+   */
+  public playShowerBat(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360, now);
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(310, now + 0.22);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.25);
+
+    this.playBellNote(1318.5, now + 0.05, 0.09, 0.22);
+    this.playBellNote(1567.98, now + 0.11, 0.08, 0.22);
+  }
+
+  /**
+   * Cute crisp pine-needle nibble ("Хрум-хрум!") for Murka chewing Christmas branches!
+   */
+  public playTreeNibble(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    [0, 0.09].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(idx === 0 ? 420 : 510, t);
+      osc.frequency.exponentialRampToValueAtTime(210, t + 0.055);
+      g.gain.setValueAtTime(0.09, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    });
+    this.playBellNote(880.0, now + 0.14, 0.09, 0.22);
   }
 
   public playJump(isDouble: boolean): void {
@@ -441,7 +741,6 @@ class CozySoundEngine {
     });
   }
 
-  // Level 6 Stealth SFX
   public playStealthWarn(): void {
     this.resumeContextIfNeeded();
     const ctx = this.ctx;
@@ -469,7 +768,6 @@ class CozySoundEngine {
     this.playBellNote(1046.5, now + 0.07, 0.11, 0.28);
   }
 
-  // Level 7 Shell Game SFX
   public playBoxShuffle(): void {
     this.resumeContextIfNeeded();
     const ctx = this.ctx;

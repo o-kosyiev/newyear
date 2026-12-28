@@ -1,0 +1,26 @@
+{
+  "name": "Нічна місія: Операція Подарунок",
+  "short_name": "Нічна місія 🐾",
+  "description": "Затишна новорічна пригода 2027 з Муркою та Куртом",
+  "lang": "uk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1226",
+  "theme_color": "#0e1226",
+  "icons": [
+    {
+      "src": "./assets/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

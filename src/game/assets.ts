@@ -70,35 +70,77 @@ export const ASSET_PATHS: Record<AssetKey, string> = {
 };
 
 export type AssetBank = Partial<Record<AssetKey, HTMLImageElement>>;
+export type AssetProgressListener = (percent: number) => void;
 
 const loadedBank: AssetBank = {};
 let preloadPromise: Promise<AssetBank> | null = null;
+let loadedCount = 0;
+let isFullyLoaded = false;
+const listeners = new Set<AssetProgressListener>();
 
 export function getLoadedAssets(): AssetBank {
   return loadedBank;
 }
 
-export function preloadAllAssets(): Promise<AssetBank> {
+export function areAssetsReady(): boolean {
+  return isFullyLoaded;
+}
+
+export function preloadAllAssets(onProgress?: AssetProgressListener): Promise<AssetBank> {
+  const entries = Object.entries(ASSET_PATHS) as [AssetKey, string][];
+  const total = entries.length;
+
+  if (isFullyLoaded) {
+    onProgress?.(100);
+    return Promise.resolve(loadedBank);
+  }
+
+  if (onProgress) {
+    listeners.add(onProgress);
+    onProgress(Math.round((loadedCount / Math.max(1, total)) * 100));
+  }
+
   if (preloadPromise) return preloadPromise;
 
-  const entries = Object.entries(ASSET_PATHS) as [AssetKey, string][];
+  const notify = () => {
+    const pct = Math.min(100, Math.round((loadedCount / Math.max(1, total)) * 100));
+    for (const fn of listeners) {
+      fn(pct);
+    }
+  };
+
   preloadPromise = Promise.all(
     entries.map(
       ([key, src]) =>
         new Promise<void>((resolve) => {
           const img = new Image();
           img.decoding = 'async';
-          img.onload = () => {
-            loadedBank[key] = img;
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            loadedCount += 1;
+            notify();
             resolve();
           };
+          img.onload = () => {
+            loadedBank[key] = img;
+            finish();
+          };
           img.onerror = () => {
-            resolve();
+            finish();
           };
           img.src = src;
         }),
     ),
-  ).then(() => loadedBank);
+  ).then(() => {
+    isFullyLoaded = true;
+    for (const fn of listeners) {
+      fn(100);
+    }
+    listeners.clear();
+    return loadedBank;
+  });
 
   return preloadPromise;
 }

@@ -95,6 +95,102 @@ button {
   transform: scale(0.9);
 }
 
+/* Pause Toggle during gameplay (sits right next to sound-toggle) */
+.pause-toggle {
+  position: absolute;
+  top: var(--safe-top);
+  right: calc(64px + var(--safe-right));
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(20, 25, 52, 0.75);
+  border: 1.5px solid rgba(255, 217, 148, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--gold-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 12px rgba(255, 198, 92, 0.16);
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
+.pause-toggle:active {
+  transform: scale(0.9);
+}
+
+/* Cozy Preloader Screen */
+.preloader-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, #192044, #0b0e20);
+}
+
+.preloader-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 24px 20px;
+  border-radius: 26px;
+  background: rgba(20, 24, 52, 0.9);
+  border: 1.5px solid rgba(255, 214, 134, 0.42);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.preloader-paws {
+  font-size: 24px;
+  letter-spacing: 6px;
+  animation: gentleFloat 1.8s ease-in-out infinite;
+}
+
+.preloader-title {
+  margin: 0;
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 18px;
+  color: #fff8eb;
+}
+
+.preloader-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.preloader-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  padding: 1px;
+  margin-top: 4px;
+}
+
+.preloader-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd86f, #ff993f, #49d48d);
+  transition: width 0.18s ease-out;
+}
+
+.preloader-pct {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-soft);
+}
+
 .back-intro-btn {
   position: absolute;
   top: calc(var(--safe-top) + 3px);
@@ -342,6 +438,19 @@ button {
   color: var(--gold-soft);
 }
 
+.cat-perk-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  background: rgba(255, 206, 102, 0.16);
+  border: 1px solid rgba(255, 214, 134, 0.36);
+  color: #ffe7ad;
+  font-size: 9.8px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
 .cat-bio {
   margin: 0;
   font-size: clamp(11px, 1.55dvh, 12.5px);
@@ -412,6 +521,17 @@ button {
   transform: scale(0.94);
 }
 
+.level-chip.locked {
+  background: rgba(14, 17, 36, 0.55);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 240, 214, 0.42);
+  cursor: not-allowed;
+}
+
+.level-chip.locked:active {
+  transform: none;
+}
+
 .primary-btn {
   width: 100%;
   padding: clamp(13px, 2dvh, 17px) 22px;
@@ -437,7 +557,7 @@ button {
   position: absolute;
   top: var(--safe-top);
   left: calc(12px + var(--safe-left));
-  right: calc(66px + var(--safe-right));
+  right: calc(114px + var(--safe-right));
   z-index: 40;
   pointer-events: none;
   display: flex;
@@ -724,6 +844,48 @@ button {
   color: var(--text-muted);
 }
 
+/* Pause modal styles */
+.pause-backdrop {
+  z-index: 65;
+}
+
+.pause-cat-img {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+.pause-actions-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.secondary-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: rgba(255, 216, 140, 0.14);
+  border: 1.5px solid rgba(255, 216, 140, 0.38);
+  color: var(--gold-soft);
+  font-size: 14px;
+  font-weight: 800;
+  transition: transform 0.14s ease, background 0.18s ease;
+}
+
+.secondary-btn.subtle {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--text-muted);
+}
+
+.secondary-btn:active {
+  transform: scale(0.96);
+}
+
 /* Interactive Gift Box Stage */
 .gift-stage {
   display: flex;
@@ -962,6 +1124,15 @@ button {
     height: 38px;
     font-size: 18px;
   }
+  .pause-toggle {
+    width: 38px;
+    height: 38px;
+    right: calc(58px + var(--safe-right));
+    font-size: 15px;
+  }
+  .hud-layer {
+    right: calc(102px + var(--safe-right));
+  }
   .back-intro-btn {
     top: var(--safe-top);
     height: 32px;
@@ -1009,16 +1180,22 @@ button {
     border-radius: 18px;
   }
   .cat-avatar-wrap {
-    width: 58px;
-    height: 58px;
-    margin-bottom: 4px;
+    width: 52px;
+    height: 52px;
+    margin-bottom: 3px;
   }
   .cat-name {
-    font-size: 14.5px;
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+  .cat-perk-pill {
+    font-size: 9px;
+    padding: 1.5px 6px;
+    margin-bottom: 2px;
   }
   .cat-bio {
-    font-size: 10.6px;
-    line-height: 1.24;
+    font-size: 10px;
+    line-height: 1.22;
   }
   .level-selector-box {
     padding: 6px 8px;

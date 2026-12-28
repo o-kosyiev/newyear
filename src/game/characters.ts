@@ -4,14 +4,18 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
   murka: {
     id: 'murka',
     name: 'Мурка',
-    description: 'Швидка, але не дуже граційна мисливиця за гірляндами',
+    description:
+      'Трохи незграбна любителька погризти ялинку, зате з розкішним пухнастим хвостом',
+    perkBadge: '🎄 Гризе хвою • Довге ширяння',
     sparkleColor: '#ffb6c1',
     accentColor: '#ff9d6c',
   },
   kurt: {
     id: 'kurt',
     name: 'Курт',
-    description: 'Майстер паркуру, начальник холодильника та головний по мандаринках',
+    description:
+      'Скидає Лего з полиць, б’є лапою лійку душу й тікає на холодильник від дзвінка',
+    perkBadge: '🧱 Скидає Лего • Вищий стрибок',
     sparkleColor: '#ffd470',
     accentColor: '#ffab40',
   },

@@ -1,12 +1,13 @@
 import React from 'react';
 import { ASSET_PATHS } from '../game/assets';
 import { CHARACTER_LIST } from '../game/characters';
-import { LEVEL_LIST } from '../game/levels';
+import { LEVEL_LIST, TOTAL_LEVELS } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
 
 interface StartScreenProps {
   selectedCharacter: CharacterId;
   selectedLevel: LevelId;
+  maxUnlockedLevel: LevelId;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectLevel: (lvl: LevelId) => void;
   onBackToIntro: () => void;
@@ -16,11 +17,17 @@ interface StartScreenProps {
 export const StartScreen: React.FC<StartScreenProps> = ({
   selectedCharacter,
   selectedLevel,
+  maxUnlockedLevel,
   onSelectCharacter,
   onSelectLevel,
   onBackToIntro,
   onStartMission,
 }) => {
+  const routeHeader =
+    maxUnlockedLevel >= TOTAL_LEVELS
+      ? 'Маршрут місії (усі 8 рівнів відкрито!) 🎄'
+      : `Маршрут місії (відкрито ${maxUnlockedLevel} із ${TOTAL_LEVELS}) 🎄`;
+
   return (
     <div className="screen-overlay">
       <button
@@ -65,6 +72,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   />
                 </div>
                 <h2 className="cat-name">{cat.name}</h2>
+                <span className="cat-perk-pill">{cat.perkBadge}</span>
                 <p className="cat-bio">{cat.description}</p>
               </button>
             );
@@ -73,22 +81,30 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
         <footer className="start-footer">
           <div className="level-selector-box">
-            <span className="level-selector-label">
-              Маршрут місії (8 рівнів): обери старт 🎄
-            </span>
+            <span className="level-selector-label">{routeHeader}</span>
             <div className="level-chips-grid" role="radiogroup" aria-label="Вибір рівня">
               {LEVEL_LIST.map((lvl) => {
-                const active = lvl.id === selectedLevel;
+                const locked = lvl.id > maxUnlockedLevel;
+                const active = !locked && lvl.id === selectedLevel;
                 return (
                   <button
                     key={lvl.id}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    className={`level-chip ${active ? 'active' : ''}`}
-                    onClick={() => onSelectLevel(lvl.id)}
+                    aria-disabled={locked}
+                    disabled={locked}
+                    title={
+                      locked
+                        ? `Пройди попередній рівень, щоб відкрити рівень ${lvl.id}`
+                        : lvl.title
+                    }
+                    className={`level-chip ${active ? 'active' : ''} ${locked ? 'locked' : ''}`}
+                    onClick={() => {
+                      if (!locked) onSelectLevel(lvl.id);
+                    }}
                   >
-                    {lvl.chipLabel}
+                    {locked ? `${lvl.id} • 🔒` : lvl.chipLabel}
                   </button>
                 );
               })}

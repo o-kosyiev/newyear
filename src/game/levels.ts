@@ -18,7 +18,7 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     startHint: 'Тап — стрибок (можна двічі), утримання — ширяння! Кульки не їстівні 🔴',
     questTarget: 0,
     questIcon: '',
-    hasPlatforms: false,
+    hasPlatforms: true,
     hasPillows: false,
     hasSnowflakes: false,
     hasStarMagnet: false,

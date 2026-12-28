@@ -4,6 +4,8 @@ import { CHARACTERS } from './characters';
 import { getLevelZoneName, LEVELS, TOTAL_LEVELS } from './levels';
 import { CozyRoomRenderer } from './roomRenderer';
 import type {
+  BuddyCameo,
+  CatQuirkProp,
   CharacterId,
   CollectibleEntity,
   CollectibleKind,
@@ -44,7 +46,18 @@ const VACUUM_TOP_BOUNCE_VY = -660;
 const STEALTH_GOAL_DIST = 2450;
 const DOODLE_SUMMIT_Y = -4100;
 
-const BUMP_REACTIONS = ['Мяу! 🐾', 'Оп! Пухнастий маневр 💫', 'Ой, перешкода! 😸', 'Тигидик триває! ✨'];
+const MURKA_BUMP_REACTIONS = [
+  'Ой, пухнастий занос! 🐾',
+  'Хвіст самортизував! 😸',
+  'Трохи незграбно, зате мило! ✨',
+  'Тигидик триває! 🐾',
+];
+const KURT_BUMP_REACTIONS = [
+  'Паркур-перекат! 🐾',
+  'Оп! Маневр начальника! 😸',
+  'Лапки пружинять! ✨',
+  'Тигидик триває! 🐾',
+];
 const CONFETTI_PALETTE = ['#ffd666', '#ff8c42', '#ff6b7a', '#6eeb9d', '#fff1b8'];
 
 function compactInPlace<T>(arr: T[], keep: (item: T) => boolean): void {
@@ -73,9 +86,14 @@ export class NightMissionEngine {
   private floorY = 650;
 
   private screen: GameScreen = 'intro';
+  private paused = false;
   private character: CharacterId = 'murka';
   private previewLevelId: LevelId = 1;
   private levelId: LevelId = 1;
+
+  // Menu cat petting state
+  private menuPetTimer = 0;
+  private lastMenuPetFxAt = 0;
 
   // World & camera
   private scrollX = 0;
@@ -83,6 +101,9 @@ export class NightMissionEngine {
   private nextEntityId = 1;
   private nextSpawnX = 480;
   private wavesSinceQuest = 0;
+  private wavesSpawned = 0;
+  private wavesSinceCameo = 0;
+  private catcherBuddyCooldown = 0;
 
   // Cat physics & controls
   private catX = 96;
@@ -135,12 +156,14 @@ export class NightMissionEngine {
   private shellBanner = '';
   private shellWasCorrect = false;
 
-  // Level 8 Doodle Jump ("🎄 Підкорення ялинки") state
+  // Level 5 Doodle Jump ("🎄 Підкорення ялинки") state
   private doodleCameraY = 0;
   private doodleMaxClimbY = 0;
   private doodleHighestSpawnY = 0;
   private doodleBranches: DoodleBranch[] = [];
   private doodleTreatsCount = 0;
+  private doodleBuddySpawned = false;
+  private doodlePineNibbles = 0;
 
   // Level progress, combos, quests & powerups
   private collected = 0;
@@ -177,6 +200,8 @@ export class NightMissionEngine {
   private surfaces: SurfacePatch[] = [];
   private questObjects: QuestObject[] = [];
   private fallingItems: FallingEntity[] = [];
+  private quirkProps: CatQuirkProp[] = [];
+  private buddyCameos: BuddyCameo[] = [];
   private particles: SparkleParticle[] = [];
   private floatingTexts: FloatingText[] = [];
 
@@ -253,10 +278,67 @@ export class NightMissionEngine {
     }
   }
 
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.resetActiveInputs();
+    }
+  }
+
+  public isPaused(): boolean {
+    return this.paused;
+  }
+
+  /**
+   * Interactive petting on the Character Select / Intro screens:
+   * tapping or rubbing over the walking cat triggers purring, hearts, and happy squishes!
+   */
+  public handleMenuPointer(clientX: number, clientY: number, isStroke: boolean): boolean {
+    if (this.screen !== 'select' && this.screen !== 'intro') return false;
+    const rect = this.canvas.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+
+    if (
+      Math.abs(localX - this.catX) < 84 &&
+      localY >= this.catY - 106 &&
+      localY <= this.catY + 26
+    ) {
+      this.menuPetTimer = 1.75;
+      soundEngine.playPurr();
+      if (!isStroke || this.elapsed - this.lastMenuPetFxAt > 0.44) {
+        this.lastMenuPetFxAt = this.elapsed;
+        this.squashScaleY = 0.87;
+        const catProfile = CHARACTERS[this.character];
+        this.spawnSparkles(
+          this.catX + (Math.random() - 0.5) * 38,
+          this.catY - 52,
+          catProfile.sparkleColor,
+          11,
+        );
+        const phrases =
+          this.character === 'murka'
+            ? ['Мур-мур-мур… 💛', 'Пухнастий мурчик! 🐾💛', 'Мурка муркоче… ✨']
+            : ['Пурр-мурр… 💛', 'Начальник задоволений! 🐾💛', 'Курт муркоче… ✨'];
+        const msg = phrases[Math.floor(Math.random() * phrases.length)];
+        this.addFloatingText(
+          this.catX + (Math.random() - 0.5) * 24,
+          this.catY - 88,
+          msg,
+          '#ffe699',
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   public setScreen(screen: GameScreen): void {
     this.screen = screen;
+    this.paused = false;
     if (screen === 'select' || screen === 'intro') {
       this.levelId = screen === 'intro' ? 1 : this.previewLevelId;
+      this.menuPetTimer = 0;
       this.clearEntities();
       this.catX = Math.round(this.width * 0.5);
       this.catY = this.floorY;
@@ -270,6 +352,8 @@ export class NightMissionEngine {
   public startLevel(levelId: LevelId): void {
     this.levelId = levelId;
     this.screen = 'playing';
+    this.paused = false;
+    this.menuPetTimer = 0;
     this.collected = 0;
     this.questDone = 0;
     this.comboCount = 0;
@@ -280,6 +364,9 @@ export class NightMissionEngine {
     this.levelEndTimer = 0;
     this.scrollX = 0;
     this.wavesSinceQuest = 0;
+    this.wavesSpawned = 0;
+    this.wavesSinceCameo = 0;
+    this.catcherBuddyCooldown = 1.5;
     this.standingPillow = null;
     this.activeSurface = 'normal';
     this.isPointerHeld = false;
@@ -450,6 +537,8 @@ export class NightMissionEngine {
     this.surfaces.length = 0;
     this.questObjects.length = 0;
     this.fallingItems.length = 0;
+    this.quirkProps.length = 0;
+    this.buddyCameos.length = 0;
     this.doodleBranches.length = 0;
     this.shellBoxes.length = 0;
     this.particles.length = 0;
@@ -457,6 +546,10 @@ export class NightMissionEngine {
   }
 
   private update(dt: number): void {
+    if (this.paused && this.screen === 'playing') {
+      return;
+    }
+
     this.elapsed += dt;
     this.room.update(dt, this.elapsed, this.levelId);
 
@@ -465,11 +558,16 @@ export class NightMissionEngine {
     this.updateParticlesAndTexts(dt);
 
     if (this.screen === 'select' || this.screen === 'intro') {
-      const previewMode = LEVELS[this.levelId].mode;
-      if (previewMode === 'runner' || previewMode === 'stealth') {
-        this.scrollX += 42 * dt;
+      if (this.menuPetTimer > 0) {
+        this.menuPetTimer = Math.max(0, this.menuPetTimer - dt);
+        this.squashScaleY = 1 + Math.sin(this.elapsed * 15) * 0.045;
+      } else {
+        const previewMode = LEVELS[this.levelId].mode;
+        if (previewMode === 'runner' || previewMode === 'stealth') {
+          this.scrollX += 42 * dt;
+        }
+        this.runAnimTimer += dt * 7.5;
       }
-      this.runAnimTimer += dt * 7.5;
       this.catX = Math.round(this.width * 0.5);
       this.catY = this.floorY;
       return;
@@ -612,11 +710,15 @@ export class NightMissionEngine {
         this.addFloatingText(this.catX + 16, this.catY - 72, 'Чекпойнт-килимок! ✨', '#8bf0be');
       }
 
-      // Spawn floor treats along the stealth path
+      // Spawn floor treats (and occasional sneaky spruce branch to nibble!) along stealth path
       if (this.stealthDistance >= this.nextStealthTreatDist) {
         this.nextStealthTreatDist = this.stealthDistance + 145 + Math.random() * 90;
-        const kind: CollectibleKind = Math.random() < 0.55 ? 'treat' : 'tangerine';
-        this.pushCollectible(kind, this.width + 40, this.floorY - 26);
+        if (Math.random() < 0.28) {
+          this.spawnQuirkProp('chew-tree', this.width + 44, this.floorY);
+        } else {
+          const kind: CollectibleKind = Math.random() < 0.55 ? 'treat' : 'tangerine';
+          this.pushCollectible(kind, this.width + 40, this.floorY - 26);
+        }
       }
     }
 
@@ -638,6 +740,29 @@ export class NightMissionEngine {
       }
     }
     compactInPlace(this.collectibles, (c) => !c.collected && c.x > -80);
+
+    for (const prop of this.quirkProps) {
+      prop.x -= deltaScroll;
+      if (Math.abs(prop.swingVel) > 0.05 || Math.abs(prop.swingAngle) > 0.01) {
+        prop.swingVel += -42 * prop.swingAngle * dt;
+        prop.swingVel *= Math.pow(0.08, dt);
+        prop.swingAngle += prop.swingVel * dt;
+      }
+      if (!prop.triggered && sneaking && Math.hypot(this.catX - prop.x, this.catY - 26 - (prop.y - 24)) < 46) {
+        prop.triggered = true;
+        prop.swingVel = 10;
+        this.stealthDistance += 54;
+        soundEngine.playTreeNibble();
+        this.spawnSparkles(prop.x, prop.y - 28, '#6eeb9d', 14);
+        this.addFloatingText(
+          prop.x,
+          prop.y - 54,
+          this.character === 'murka' ? 'Тихий кусь за ялинку! 🎄😹' : 'Шурх по гілочці! 🎄🐾',
+          '#9bf6bd',
+        );
+      }
+    }
+    compactInPlace(this.quirkProps, (p) => p.x > -90);
 
     // Check Viktoriia's inspection during Red Light ('looking')
     if (this.stealthState === 'looking' && this.stealthLookGrace <= 0) {
@@ -912,12 +1037,14 @@ export class NightMissionEngine {
   }
 
   // ============================================================================
-  // LEVEL 8: DOODLE JUMP VERTICAL TREE CLIMB ("🎄 Підкорення ялинки")
+  // LEVEL 5: DOODLE JUMP VERTICAL TREE CLIMB ("🎄 Підкорення ялинки")
   // ============================================================================
   private initDoodleLevel(): void {
     this.doodleCameraY = 0;
     this.doodleMaxClimbY = 0;
     this.doodleTreatsCount = 0;
+    this.doodleBuddySpawned = false;
+    this.doodlePineNibbles = 0;
     this.catX = Math.round(this.width * 0.5);
     this.catY = 0;
     this.catVx = 0;
@@ -963,15 +1090,25 @@ export class NightMissionEngine {
       }
 
       const hasPillow = kind !== 'moving-branch' && Math.random() < 0.16;
+      const isMidwayBuddyShelf =
+        !this.doodleBuddySpawned && nextY <= DOODLE_SUMMIT_Y * 0.46 && kind !== 'moving-branch';
+      if (isMidwayBuddyShelf) {
+        this.doodleBuddySpawned = true;
+      }
+      const hasLego = !hasPillow && !isMidwayBuddyShelf && kind === 'wood-shelf' && Math.random() < 0.55;
 
       this.doodleBranches.push({
         id: this.nextEntityId++,
-        x: bx,
+        x: isMidwayBuddyShelf ? Math.max(18, Math.min(this.width - 158, bx)) : bx,
         y: nextY,
-        width: branchW,
-        kind,
-        vx,
-        hasPillow,
+        width: isMidwayBuddyShelf ? 140 : branchW,
+        kind: isMidwayBuddyShelf ? 'wood-shelf' : kind,
+        vx: isMidwayBuddyShelf ? 0 : vx,
+        hasPillow: isMidwayBuddyShelf ? false : hasPillow,
+        hasLego,
+        legoKnocked: false,
+        hasBuddy: isMidwayBuddyShelf,
+        buddyGreeted: false,
         broken: false,
         bounceAnim: 0,
       });
@@ -1114,6 +1251,33 @@ export class NightMissionEngine {
           b.bounceAnim = 0.25;
           this.squashScaleY = 1.24;
 
+          if (b.hasBuddy && !b.buddyGreeted) {
+            b.buddyGreeted = true;
+            const buddyName =
+              this.character === 'murka' ? CHARACTERS.kurt.name : CHARACTERS.murka.name;
+            this.spawnSparkles(b.x + b.width - 26, b.y - 36, '#ffe066', 18);
+            this.addFloatingText(
+              b.x + b.width * 0.5,
+              b.y - 68,
+              `${buddyName}: Вже півдороги до зірки! 🌟💛`,
+              '#ffe494',
+            );
+          }
+
+          if (b.hasLego && !b.legoKnocked) {
+            b.legoKnocked = true;
+            soundEngine.playLegoClatter();
+            this.spawnSparkles(b.x + b.width * 0.72, b.y - 12, '#ff6b6b', 14);
+            this.addFloatingText(
+              b.x + b.width * 0.6,
+              b.y - 42,
+              this.character === 'kurt'
+                ? 'Бамс! Лего з полиці! 🧱🐾'
+                : 'Оп! Зачепила Лего! 🧱😸',
+              '#ffd166',
+            );
+          }
+
           if (b.hasPillow) {
             this.catVy = -1080;
             soundEngine.playPillowBounce();
@@ -1125,9 +1289,21 @@ export class NightMissionEngine {
             soundEngine.playJump(false);
             this.spawnSparkles(b.x + b.width / 2, b.y, '#eef7ff', 14);
           } else {
-            this.catVy = -745;
-            soundEngine.playJump(false);
-            this.spawnSparkles(this.catX, b.y, '#9be4a8', 7);
+            this.catVy = this.character === 'kurt' ? -768 : -745;
+            if (this.character === 'murka' && b.kind === 'pine-branch') {
+              this.doodlePineNibbles += 1;
+              if (this.doodlePineNibbles % 5 === 0) {
+                soundEngine.playTreeNibble();
+                this.spawnSparkles(this.catX, b.y - 10, '#6eeb9d', 12);
+                this.addFloatingText(this.catX, b.y - 36, 'Хрум гілочку! 🎄😹', '#9bf6bd');
+              } else {
+                soundEngine.playJump(false);
+                this.spawnSparkles(this.catX, b.y, '#9be4a8', 7);
+              }
+            } else {
+              soundEngine.playJump(false);
+              this.spawnSparkles(this.catX, b.y, '#9be4a8', 7);
+            }
           }
           break;
         }
@@ -1251,7 +1427,8 @@ export class NightMissionEngine {
 
     if (this.onGround || this.coyoteTimer > 0) {
       const iceBoost = this.activeSurface === 'ice' ? 1.1 : 1.0;
-      this.catVy = JUMP_VY * iceBoost;
+      const baseJump = this.character === 'kurt' ? -636 : JUMP_VY;
+      this.catVy = baseJump * iceBoost;
       this.onGround = false;
       this.coyoteTimer = 0;
       this.jumpsUsed = 1;
@@ -1267,12 +1444,16 @@ export class NightMissionEngine {
       if (this.hintVisibleTimer > 1.4) this.hintVisibleTimer = 1.4;
       this.pushHud(true);
     } else if (this.jumpsUsed < 2) {
-      this.catVy = DOUBLE_JUMP_VY;
+      // Kurt is the Parkour Master with a higher agile double-jump!
+      this.catVy = this.character === 'kurt' ? -632 : DOUBLE_JUMP_VY;
       this.jumpsUsed = 2;
       this.jumpBufferTimer = 0;
       this.squashScaleY = 1.2;
       soundEngine.playJump(true);
       this.spawnSparkles(this.catX, this.catY - 14, CHARACTERS[this.character].sparkleColor, 12);
+      if (this.character === 'kurt' && Math.random() < 0.28) {
+        this.addFloatingText(this.catX, this.catY - 52, 'Паркур! 🐾', '#ffe59e');
+      }
       this.pushHud(true);
     }
   }
@@ -1300,6 +1481,7 @@ export class NightMissionEngine {
     }
 
     let speedMult = this.magnetTimer > 0 ? 1.12 : 1.0;
+    if (this.character === 'murka') speedMult *= 1.04;
     if (this.comboCount >= 8) speedMult *= 1.06;
     if (this.activeSurface === 'ice') {
       speedMult *= 1.28;
@@ -1322,11 +1504,14 @@ export class NightMissionEngine {
 
     const prevY = this.catY;
     const isGliding = !this.onGround && this.isPointerHeld && this.catVy > 20;
-    const effGravity = isGliding ? GRAVITY * GLIDE_GRAVITY_FACTOR : GRAVITY;
+    // Murka's magnificent fluffy tail acts as a plush parachute in mid-air!
+    const glideGrav = this.character === 'murka' ? 0.21 : GLIDE_GRAVITY_FACTOR;
+    const glideMaxVy = this.character === 'murka' ? 82 : GLIDE_MAX_FALL_VY;
+    const effGravity = isGliding ? GRAVITY * glideGrav : GRAVITY;
     this.catVy += effGravity * dt;
-    if (isGliding && this.catVy > GLIDE_MAX_FALL_VY) {
-      this.catVy = GLIDE_MAX_FALL_VY;
-      if (Math.random() < dt * 20) {
+    if (isGliding && this.catVy > glideMaxVy) {
+      this.catVy = glideMaxVy;
+      if (Math.random() < dt * (this.character === 'murka' ? 28 : 18)) {
         this.spawnSparkles(
           this.catX - 28,
           this.catY - 26,
@@ -1422,6 +1607,136 @@ export class NightMissionEngine {
       if (pillow.compressTimer > 0) pillow.compressTimer = Math.max(0, pillow.compressTimer - dt);
     }
     compactInPlace(this.pillows, (p) => p.x + p.width > -120);
+
+    // Update Buddy Cat Cameos in background
+    for (const cameo of this.buddyCameos) {
+      cameo.x -= speed * dt;
+      if (cameo.waveAnim > 0) cameo.waveAnim = Math.max(0, cameo.waveAnim - dt * 1.4);
+      if (!this.levelEnding && !cameo.greeted && Math.abs(catCenterX - cameo.x) < 92) {
+        cameo.greeted = true;
+        cameo.waveAnim = 1;
+        const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+        this.spawnSparkles(cameo.x, cameo.y - 44, CHARACTERS[buddyId].sparkleColor, 14);
+        const greetText =
+          cameo.spot === 'cabinet-lego'
+            ? 'Курт: Лови привіт з полиці! 🧱💛'
+            : cameo.spot === 'spruce-nibble'
+              ? 'Мурка: Хрум-привіт із кущика! 🎄💛'
+              : cameo.spot === 'chimney'
+                ? 'Мур-привіт із теплого даху! 💛'
+                : cameo.spot === 'market-window'
+                  ? 'Тримай лапку на вдачу! ✨💛'
+                  : 'Біжи до ялинки! Подарунок поруч! 🎁💛';
+        this.addFloatingText(cameo.x, cameo.y - 76, greetText, '#ffe8a3');
+      }
+    }
+    compactInPlace(this.buddyCameos, (c) => c.x > -140);
+
+    // Update real-life Cat Quirk Props (Kurt's fridge + doorbell, showerhead, LEGO figures, Murka's pine trees)
+    for (const prop of this.quirkProps) {
+      if (prop.kind === 'lego-figure' && prop.triggered) {
+        prop.x += (prop.vx - speed) * dt;
+        prop.vy += GRAVITY * 0.85 * dt;
+        prop.y += prop.vy * dt;
+        prop.rot += prop.rotSpeed * dt;
+        continue;
+      }
+
+      prop.x -= speed * dt;
+
+      if (prop.kind === 'shower-head' || prop.kind === 'chew-tree') {
+        const idleSway = prop.kind === 'shower-head' ? Math.sin(this.elapsed * 2.5 + prop.id) * 0.08 : 0;
+        if (Math.abs(prop.swingVel) > 0.02 || Math.abs(prop.swingAngle) > 0.005) {
+          prop.swingVel += -45 * prop.swingAngle * dt;
+          prop.swingVel *= Math.pow(0.09, dt);
+          prop.swingAngle += prop.swingVel * dt;
+        } else {
+          prop.swingAngle = idleSway;
+        }
+      }
+
+      if (this.levelEnding) continue;
+
+      if (prop.kind === 'kurt-fridge') {
+        if (!prop.doorbellRung && prop.x < this.width - 18) {
+          prop.doorbellRung = true;
+          soundEngine.playDoorbell();
+          this.addFloatingText(
+            Math.min(this.width - 115, prop.x + 20),
+            prop.y - prop.height - 28,
+            '🔔 Дзвінок у двері! На холодильник!',
+            '#ffd978',
+          );
+        }
+        if (
+          !prop.triggered &&
+          Math.abs(catCenterX - (prop.x + prop.width * 0.5)) < prop.width * 0.58 &&
+          this.catY <= prop.y - prop.height + 10
+        ) {
+          prop.triggered = true;
+          this.spawnSparkles(prop.x + prop.width * 0.5, prop.y - prop.height - 16, '#ffe066', 20);
+          this.addProgress(
+            1,
+            prop.x + prop.width * 0.5,
+            prop.y - prop.height - 34,
+            this.character === 'kurt'
+              ? 'Хтось прийшов! Я на холодильнику! ❄️😹 +1'
+              : 'Сховалась на холодильнику Курта! ❄️😸 +1',
+          );
+        }
+      } else if (prop.kind === 'lego-figure' && !prop.triggered) {
+        if (Math.hypot(catCenterX - prop.x, catCenterY - (prop.y - 14)) < 44) {
+          prop.triggered = true;
+          prop.vx = 145 + Math.random() * 65;
+          prop.vy = -255;
+          prop.rotSpeed = 10.5;
+          soundEngine.playLegoClatter();
+          this.spawnSparkles(prop.x, prop.y - 16, '#ff6b6b', 14);
+          this.addProgress(
+            1,
+            prop.x,
+            prop.y - 32,
+            this.character === 'kurt'
+              ? 'Бамс! Лего з полиці! 🧱🐾 +1'
+              : 'Оп! Змахнула Лего хвостом! 🧱😸 +1',
+          );
+        }
+      } else if (prop.kind === 'shower-head' && !prop.triggered) {
+        if (Math.hypot(catCenterX - prop.x, catCenterY - prop.y) < 50) {
+          prop.triggered = true;
+          prop.swingVel = 13.5;
+          soundEngine.playShowerBat();
+          this.spawnSparkles(prop.x, prop.y + 8, '#9be4ff', 18);
+          this.addProgress(
+            1,
+            prop.x,
+            prop.y - 26,
+            this.character === 'kurt'
+              ? 'Бемц лапою по лійці душу! 🚿🐾 +1'
+              : 'Тиць лапкою по лійці! 🚿😸 +1',
+          );
+        }
+      } else if (prop.kind === 'chew-tree' && !prop.triggered) {
+        if (Math.hypot(catCenterX - prop.x, catCenterY - (prop.y - 28)) < 48) {
+          prop.triggered = true;
+          prop.swingVel = 11;
+          soundEngine.playTreeNibble();
+          this.spawnSparkles(prop.x, prop.y - 30, '#6eeb9d', 16);
+          this.addProgress(
+            1,
+            prop.x,
+            prop.y - 56,
+            this.character === 'murka'
+              ? 'Хрум-хрум! Смачна ялинка! 🎄😹 +1'
+              : 'Шурх лапою по ялинці! 🎄🐾 +1',
+          );
+        }
+      }
+    }
+    compactInPlace(
+      this.quirkProps,
+      (p) => p.x + p.width > -140 && p.y < this.height + 120,
+    );
 
     for (const q of this.questObjects) {
       q.x -= speed * dt;
@@ -1593,6 +1908,20 @@ export class NightMissionEngine {
     const catCenterX = this.catX;
     const catCenterY = this.catY - 36;
 
+    if (this.catcherBuddyCooldown > 0) {
+      this.catcherBuddyCooldown = Math.max(0, this.catcherBuddyCooldown - dt);
+    } else if (!this.levelEnding && Math.abs(catCenterX - (this.width - 38)) < 68) {
+      this.catcherBuddyCooldown = 7.5;
+      const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+      this.spawnSparkles(this.width - 38, this.floorY - 82, CHARACTERS[buddyId].sparkleColor, 10);
+      this.addFloatingText(
+        this.width - 78,
+        this.floorY - 106,
+        `${CHARACTERS[buddyId].name}: Лови сніжинку! 💛`,
+        '#ffe8a3',
+      );
+    }
+
     for (const f of this.fallingItems) {
       if (f.done) continue;
       const isHazard = f.kind === 'ornament-hazard';
@@ -1761,12 +2090,14 @@ export class NightMissionEngine {
     this.comboCount = 0;
     this.catVy = -360;
     this.onGround = false;
-    this.invulnTimer = 1.2;
+    // Murka's extra fluffy coat cushions clumsy bumps slightly longer!
+    this.invulnTimer = this.character === 'murka' ? 1.45 : 1.2;
     this.startledTimer = 0.45;
     this.squashScaleY = 1.18;
     this.screenBounceY = 5.5;
     soundEngine.playBump();
-    const msg = BUMP_REACTIONS[Math.floor(Math.random() * BUMP_REACTIONS.length)];
+    const pool = this.character === 'murka' ? MURKA_BUMP_REACTIONS : KURT_BUMP_REACTIONS;
+    const msg = pool[Math.floor(Math.random() * pool.length)];
     this.addFloatingText(this.catX + 8, this.catY - 64, msg, '#ffd1dc');
     this.spawnSparkles(this.catX, this.catY - 24, '#ffb6c1', 10);
     this.pushHud(true);
@@ -1860,10 +2191,114 @@ export class NightMissionEngine {
     });
   }
 
+  private spawnQuirkProp(
+    kind: CatQuirkProp['kind'],
+    x: number,
+    y: number,
+    width = 44,
+    height = 48,
+  ): void {
+    this.quirkProps.push({
+      id: this.nextEntityId++,
+      kind,
+      x,
+      y,
+      width,
+      height,
+      triggered: false,
+      doorbellRung: false,
+      vx: 0,
+      vy: 0,
+      rot: 0,
+      rotSpeed: 0,
+      swingAngle: 0,
+      swingVel: 0,
+      colorVariant: Math.floor(Math.random() * 3),
+    });
+  }
+
+  private maybeSpawnRunnerBuddyCameo(anchorX: number): void {
+    if (this.wavesSinceCameo < 4) return;
+    this.wavesSinceCameo = 0;
+    const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+    let spot: BuddyCameo['spot'] = 'hearth-rug';
+    let y = this.floorY - 12;
+
+    if (this.levelId === 1) {
+      if (buddyId === 'kurt') {
+        spot = 'cabinet-lego';
+        y = this.floorY - 166;
+      } else {
+        spot = 'spruce-nibble';
+        y = this.floorY - 8;
+      }
+    } else if (this.levelId === 2) {
+      spot = 'chimney';
+      y = this.floorY - 88;
+    } else if (this.levelId === 3) {
+      spot = 'market-window';
+      y = this.floorY - 94;
+    } else {
+      spot = 'hearth-rug';
+      y = this.floorY - 10;
+    }
+
+    this.buddyCameos.push({
+      id: this.nextEntityId++,
+      x: anchorX,
+      y,
+      spot,
+      greeted: false,
+      waveAnim: 0,
+    });
+  }
+
   private spawnNextRunnerWave(): void {
     const level = LEVELS[this.levelId];
     const startX = Math.max(this.width + 75, this.nextSpawnX);
     this.wavesSinceQuest += 1;
+    this.wavesSpawned += 1;
+    this.wavesSinceCameo += 1;
+
+    // Level 1 signature event: Doorbell rings -> Kurt's tall Refrigerator safe perch!
+    if (this.levelId === 1 && (this.wavesSpawned === 2 || this.wavesSpawned === 8)) {
+      this.pillows.push({
+        id: this.nextEntityId++,
+        x: startX + 10,
+        y: this.floorY,
+        width: 74,
+        height: 44,
+        compressTimer: 0,
+      });
+      const fridgeX = startX + 122;
+      const fridgeW = 94;
+      const fridgeH = 134;
+      this.spawnQuirkProp('kurt-fridge', fridgeX, this.floorY, fridgeW, fridgeH);
+      this.platforms.push({
+        id: this.nextEntityId++,
+        x: fridgeX - 2,
+        y: this.floorY - fridgeH,
+        width: fridgeW + 4,
+        height: 12,
+        style: 'shelf',
+      });
+      this.pushCollectible('treat', fridgeX + 26, this.floorY - fridgeH - 28);
+      this.pushCollectible('tangerine', fridgeX + 68, this.floorY - fridgeH - 28);
+      this.nextSpawnX = fridgeX + fridgeW + 165;
+      return;
+    }
+
+    // Level 1 (hallway/bathroom) & occasional Level 8: Kurt's hanging showerhead punching-bag!
+    if (
+      (this.levelId === 1 && this.wavesSpawned % 4 === 3) ||
+      (this.levelId === 8 && this.wavesSpawned === 4)
+    ) {
+      this.spawnQuirkProp('shower-head', startX + 70, this.floorY - 114, 38, 48);
+      const span = this.spawnRandomTreatPattern(startX + 135, this.floorY);
+      this.maybeSpawnRunnerBuddyCameo(startX + 200);
+      this.nextSpawnX = startX + 150 + span + 105;
+      return;
+    }
 
     const needsQuest = level.questTarget > 0 && this.questDone < level.questTarget;
     const forceQuestNow =
@@ -1884,6 +2319,7 @@ export class NightMissionEngine {
       if (Math.random() < 0.55) {
         this.spawnHangingOrnament(startX + patchW + 55, this.floorY - 92);
       }
+      this.maybeSpawnRunnerBuddyCameo(startX + patchW * 0.5);
       this.nextSpawnX = startX + patchW + 170 + Math.random() * 60;
       return;
     }
@@ -1904,9 +2340,15 @@ export class NightMissionEngine {
       }
 
       const shelfW = 200 + Math.random() * 95;
-      const shelfY = this.floorY - (level.hasPillows ? 142 + Math.random() * 20 : 108);
+      const shelfY = this.floorY - (level.hasPillows ? 142 + Math.random() * 20 : 104);
       const styleStyle =
-        this.levelId === 2 ? 'rooftop' : this.levelId === 3 ? 'awning' : 'mantel';
+        this.levelId === 1
+          ? 'shelf'
+          : this.levelId === 2
+            ? 'rooftop'
+            : this.levelId === 3
+              ? 'awning'
+              : 'mantel';
 
       this.platforms.push({
         id: this.nextEntityId++,
@@ -1916,6 +2358,11 @@ export class NightMissionEngine {
         height: 16,
         style: styleStyle,
       });
+
+      // Place colorful LEGO figures on apartment shelves & fireplace mantels for Kurt to knock off!
+      if ((this.levelId === 1 || this.levelId === 8) && Math.random() < 0.78) {
+        this.spawnQuirkProp('lego-figure', cursorX + shelfW * 0.74, shelfY, 24, 30);
+      }
 
       if (needsQuest && (forceQuestNow || Math.random() < 0.65)) {
         this.wavesSinceQuest = 0;
@@ -1959,6 +2406,7 @@ export class NightMissionEngine {
         }
       }
 
+      this.maybeSpawnRunnerBuddyCameo(cursorX + shelfW + 65);
       this.nextSpawnX = cursorX + shelfW + 150 + Math.random() * 65;
       return;
     }
@@ -1967,6 +2415,15 @@ export class NightMissionEngine {
       this.pushCollectible('star-magnet', startX + 36, this.floorY - 124);
       const span = this.spawnRandomTreatPattern(startX + 115, this.floorY);
       this.nextSpawnX = startX + 130 + span + 110;
+      return;
+    }
+
+    // Fluffy mini Christmas tree branch for Murka's tree-chewing habit!
+    if ((this.levelId === 1 || this.levelId === 3 || this.levelId === 8) && Math.random() < 0.3) {
+      this.spawnQuirkProp('chew-tree', startX + 52, this.floorY, 48, 62);
+      const span = this.spawnRandomTreatPattern(startX + 125, this.floorY);
+      this.maybeSpawnRunnerBuddyCameo(startX + 190);
+      this.nextSpawnX = startX + 140 + span + 105;
       return;
     }
 
@@ -1992,6 +2449,7 @@ export class NightMissionEngine {
     const chosenObs = obsPool[Math.floor(Math.random() * obsPool.length)];
     this.spawnObstacle(startX + 60, this.floorY, chosenObs);
     const span = this.spawnRandomTreatPattern(startX + 15, this.floorY - 48);
+    this.maybeSpawnRunnerBuddyCameo(startX + 185);
 
     this.nextSpawnX = startX + Math.max(240, span + 95) + Math.random() * 75;
   }
@@ -2110,6 +2568,12 @@ export class NightMissionEngine {
         this.onGround = true;
         this.finalePhase = 'wait-tree-tap';
         this.finaleTimer = 0;
+        if (this.character === 'murka') {
+          soundEngine.playTreeNibble();
+          this.addFloatingText(this.catX + 14, this.catY - 96, 'Хрум гілочку… Стрибаємо! 🎄😹', '#9bf6bd');
+        } else {
+          this.addFloatingText(this.catX + 14, this.catY - 96, 'Паркур на ялинку готовий! 🎄🐾', '#ffe59e');
+        }
       }
     } else if (this.finalePhase === 'wait-tree-tap') {
       // Cat waits excitedly by the Christmas tree while tree sparkles inviting a tap!
@@ -2350,8 +2814,13 @@ export class NightMissionEngine {
     }
 
     // Standard Runner / Catcher / Select / Finale rendering
+    this.renderBuddyCameos(ctx);
+    if (this.screen === 'playing' && mode === 'catcher') {
+      this.renderCatcherBuddy(ctx);
+    }
     this.renderSurfaces(ctx);
     this.renderPlatforms(ctx);
+    this.renderQuirkProps(ctx);
     this.renderPillows(ctx);
     this.renderQuestObjects(ctx);
     this.renderObstacles(ctx);
@@ -2368,6 +2837,9 @@ export class NightMissionEngine {
     }
 
     this.renderCat(ctx);
+    if (this.screen === 'select') {
+      this.renderMenuPetPrompt(ctx);
+    }
     this.renderParticlesAndTexts(ctx);
 
     ctx.restore();
@@ -2451,7 +2923,38 @@ export class NightMissionEngine {
       }
     }
 
-    // Floor treats
+    // Buddy Cat Cameo sitting quietly on a plush pouf beside Viktoriia's armchair!
+    const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+    const buddyImg = assets[`${buddyId}-innocent`];
+    const poufX = Math.min(this.width - 42, vikX + 104);
+    const poufY = vikFloorY + 6;
+    ctx.save();
+    ctx.fillStyle = '#6c2438';
+    ctx.beginPath();
+    ctx.roundRect(poufX - 28, poufY - 16, 56, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 214, 130, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    if (buddyImg) {
+      ctx.drawImage(buddyImg, poufX - 26, poufY - 70, 52, 58);
+    }
+    if (this.stealthState === 'stirring') {
+      ctx.fillStyle = '#ffe59e';
+      ctx.font = '800 11px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Тссс! 🤫', poufX, poufY - 74);
+    } else if (this.stealthState === 'looking') {
+      ctx.strokeStyle = 'rgba(255, 228, 118, 0.88)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(poufX, poufY - 72, 12, 3.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Floor treats & sneaky spruce twigs
+    this.renderQuirkProps(ctx);
     this.renderCollectibles(ctx);
 
     // Draw Sneaking Cat OR Angelic Innocent Sitting Cat!
@@ -2609,6 +3112,16 @@ export class NightMissionEngine {
 
       if (b.hasPillow && assets['prop-pillow']) {
         ctx.drawImage(assets['prop-pillow'], b.x + b.width / 2 - 28, by - 32, 56, 36);
+      }
+      if (b.hasLego && !b.legoKnocked) {
+        this.drawMiniLegoFigure(ctx, b.x + b.width * 0.72, by, b.id % 3);
+      }
+      if (b.hasBuddy) {
+        const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+        const buddyImg = assets[`${buddyId}-happy`];
+        if (buddyImg) {
+          ctx.drawImage(buddyImg, b.x + b.width - 54, by - 54, 54, 54);
+        }
       }
       ctx.restore();
     }
@@ -3085,13 +3598,15 @@ export class NightMissionEngine {
     const prefix = this.character;
 
     let poseKey: AssetKey;
+    const isMenuPurring =
+      (this.screen === 'select' || this.screen === 'intro') && this.menuPetTimer > 0;
     const isFinaleHappy =
       this.screen === 'finale-tree' &&
       (this.finalePhase === 'wait-tree-tap' ||
         (this.finalePhase === 'jump-on-tree' && this.finaleGiftTriggered) ||
         this.finalePhase === 'gift-drop');
 
-    if (isFinaleHappy || this.screen === 'gift-box' || this.screen === 'gift-card') {
+    if (isMenuPurring || isFinaleHappy || this.screen === 'gift-box' || this.screen === 'gift-card') {
       poseKey = `${prefix}-happy`;
     } else if (
       !this.onGround ||
@@ -3157,6 +3672,270 @@ export class NightMissionEngine {
       }
     }
     return this.floorY;
+  }
+
+  private renderMenuPetPrompt(ctx: CanvasRenderingContext2D): void {
+    const promptY = this.floorY - 96;
+    ctx.save();
+    if (this.menuPetTimer > 0) {
+      const heartFloat = Math.sin(this.elapsed * 8) * 4;
+      ctx.font = '800 13px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe59e';
+      ctx.fillText('💛 Мур-мур-мур… 💛', this.catX, promptY + heartFloat);
+    } else {
+      ctx.globalAlpha = 0.72 + Math.sin(this.elapsed * 3) * 0.16;
+      ctx.font = '700 11.5px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255, 232, 178, 0.92)';
+      ctx.fillText('✨ Погладь котика пальцем 🐾', this.catX, promptY);
+    }
+    ctx.restore();
+  }
+
+  private renderCatcherBuddy(ctx: CanvasRenderingContext2D): void {
+    const assets = getLoadedAssets();
+    const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+    const buddyImg = assets[`${buddyId}-happy`];
+    const postX = this.width - 36;
+    const postTopY = this.floorY - 46;
+
+    ctx.save();
+    // Cozy snow-dusted wooden courtyard post
+    ctx.fillStyle = '#5c3c24';
+    ctx.beginPath();
+    ctx.roundRect(postX - 18, postTopY, 36, 48, 5);
+    ctx.fill();
+    ctx.fillStyle = '#eef7ff';
+    ctx.beginPath();
+    ctx.roundRect(postX - 20, postTopY - 4, 40, 8, 4);
+    ctx.fill();
+
+    if (buddyImg) {
+      const bob = Math.sin(this.elapsed * 3.5) * 2.5;
+      ctx.translate(postX, postTopY + bob);
+      ctx.scale(-1, 1);
+      ctx.drawImage(buddyImg, -27, -52, 54, 54);
+    }
+    ctx.restore();
+  }
+
+  private renderBuddyCameos(ctx: CanvasRenderingContext2D): void {
+    if (this.buddyCameos.length === 0) return;
+    const assets = getLoadedAssets();
+    const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
+    const buddyImg = assets[`${buddyId}-happy`];
+
+    for (const cameo of this.buddyCameos) {
+      ctx.save();
+      const bob = cameo.waveAnim > 0 ? Math.sin(cameo.waveAnim * Math.PI * 3) * -6 : 0;
+
+      if (cameo.spot === 'cabinet-lego') {
+        ctx.fillStyle = '#6e472b';
+        ctx.beginPath();
+        ctx.roundRect(cameo.x - 36, cameo.y, 72, 11, 5);
+        ctx.fill();
+        this.drawMiniLegoFigure(ctx, cameo.x - 22, cameo.y, 0);
+      } else if (cameo.spot === 'chimney') {
+        ctx.fillStyle = '#7c362e';
+        ctx.beginPath();
+        ctx.roundRect(cameo.x - 26, cameo.y - 4, 52, 34, 4);
+        ctx.fill();
+        ctx.fillStyle = '#eef7ff';
+        ctx.beginPath();
+        ctx.roundRect(cameo.x - 29, cameo.y - 7, 58, 7, 3);
+        ctx.fill();
+      } else if (cameo.spot === 'market-window') {
+        ctx.fillStyle = 'rgba(255, 198, 98, 0.24)';
+        ctx.strokeStyle = '#8a5a3c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(cameo.x - 30, cameo.y - 54, 60, 58, 8);
+        ctx.fill();
+        ctx.stroke();
+      } else if (cameo.spot === 'hearth-rug') {
+        ctx.fillStyle = '#9e2a3b';
+        ctx.beginPath();
+        ctx.ellipse(cameo.x, cameo.y + 2, 32, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (buddyImg) {
+        ctx.drawImage(buddyImg, cameo.x - 27, cameo.y - 52 + bob, 54, 54);
+      }
+      if (cameo.spot === 'spruce-nibble') {
+        this.drawMiniPineBush(ctx, cameo.x - 24, cameo.y + 4, 0);
+      }
+      if (cameo.greeted) {
+        ctx.font = '800 13px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe082';
+        ctx.fillText('💛', cameo.x + 20, cameo.y - 48 + bob);
+      }
+      ctx.restore();
+    }
+  }
+
+  private renderQuirkProps(ctx: CanvasRenderingContext2D): void {
+    if (this.quirkProps.length === 0) return;
+    const treeImg = getLoadedAssets()['prop-tree'];
+
+    for (const prop of this.quirkProps) {
+      ctx.save();
+      if (prop.kind === 'kurt-fridge') {
+        // Cozy tall apartment refrigerator with magnets & top safe perch!
+        const fx = prop.x;
+        const fy = prop.y - prop.height;
+        ctx.fillStyle = 'rgba(8, 6, 18, 0.35)';
+        ctx.beginPath();
+        ctx.roundRect(fx + 5, fy + 6, prop.width, prop.height - 4, 10);
+        ctx.fill();
+
+        const grad = ctx.createLinearGradient(fx, fy, fx + prop.width, fy);
+        grad.addColorStop(0, '#d8e4f2');
+        grad.addColorStop(0.5, '#f2f7fc');
+        grad.addColorStop(1, '#bdcde0');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(fx, fy, prop.width, prop.height, 10);
+        ctx.fill();
+        ctx.strokeStyle = '#8fa4be';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Freezer divider & silver handles
+        const splitY = fy + prop.height * 0.38;
+        ctx.beginPath();
+        ctx.moveTo(fx + 3, splitY);
+        ctx.lineTo(fx + prop.width - 3, splitY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#8298b4';
+        ctx.beginPath();
+        ctx.roundRect(fx + 10, fy + 16, 5, 24, 2.5);
+        ctx.roundRect(fx + 10, splitY + 12, 5, 32, 2.5);
+        ctx.fill();
+
+        // Cute tangerine & paw magnets on fridge door!
+        ctx.fillStyle = '#ff9234';
+        ctx.beginPath();
+        ctx.arc(fx + 54, fy + 26, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(fx + 44, splitY + 20, 24, 18);
+        ctx.fillStyle = '#e63946';
+        ctx.beginPath();
+        ctx.arc(fx + 56, splitY + 20, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prop.kind === 'lego-figure') {
+        ctx.translate(prop.x, prop.y);
+        ctx.rotate(prop.rot);
+        this.drawMiniLegoFigure(ctx, 0, 0, prop.colorVariant);
+      } else if (prop.kind === 'shower-head') {
+        // Flexible chrome shower hose hanging from top + shiny showerhead!
+        const anchorY = Math.max(36, prop.y - 115);
+        ctx.translate(prop.x, anchorY);
+        ctx.rotate(prop.swingAngle);
+        const hoseLen = prop.y - anchorY;
+
+        ctx.strokeStyle = '#c8d8ea';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(8, hoseLen * 0.5, 0, hoseLen);
+        ctx.stroke();
+
+        // Chrome showerhead nozzle
+        ctx.fillStyle = '#eef5fc';
+        ctx.strokeStyle = '#7e96b2';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-7, hoseLen - 6, 14, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#9db4ce';
+        ctx.beginPath();
+        ctx.ellipse(2, hoseLen + 14, 13, 8, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Tiny sparkling water droplets
+        ctx.fillStyle = '#9be4ff';
+        ctx.beginPath();
+        ctx.arc(-4, hoseLen + 25 + Math.sin(this.elapsed * 8) * 3, 2.2, 0, Math.PI * 2);
+        ctx.arc(6, hoseLen + 29 + Math.cos(this.elapsed * 8) * 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prop.kind === 'chew-tree') {
+        ctx.translate(prop.x, prop.y);
+        ctx.rotate(prop.swingAngle * 0.45);
+        if (treeImg) {
+          ctx.drawImage(treeImg, -28, -64, 56, 66);
+        } else {
+          this.drawMiniPineBush(ctx, 0, 0, prop.swingAngle);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawMiniLegoFigure(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    baseY: number,
+    variant: number,
+  ): void {
+    const bodyColors = ['#e63946', '#2a9d8f', '#3a86ff'];
+    const legColors = ['#1d3557', '#e76f51', '#ffbe0b'];
+    ctx.save();
+    ctx.translate(x, baseY);
+    // Legs
+    ctx.fillStyle = legColors[variant % legColors.length];
+    ctx.fillRect(-7, -8, 14, 8);
+    // Torso brick
+    ctx.fillStyle = bodyColors[variant % bodyColors.length];
+    ctx.beginPath();
+    ctx.roundRect(-9, -19, 18, 11, 2);
+    ctx.fill();
+    // Classic yellow LEGO minifigure head + top stud!
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.roundRect(-6, -28, 12, 9, 3);
+    ctx.fill();
+    ctx.fillRect(-3.5, -31, 7, 3);
+    // Tiny eyes
+    ctx.fillStyle = '#1d1e2c';
+    ctx.beginPath();
+    ctx.arc(-2.2, -23.5, 1.1, 0, Math.PI * 2);
+    ctx.arc(2.2, -23.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawMiniPineBush(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    baseY: number,
+    tilt: number,
+  ): void {
+    ctx.save();
+    ctx.translate(x, baseY);
+    ctx.rotate(tilt * 0.4);
+    ctx.fillStyle = '#7a4c2a';
+    ctx.fillRect(-5, -10, 10, 10);
+    ctx.fillStyle = '#238554';
+    ctx.beginPath();
+    ctx.moveTo(-20, -8);
+    ctx.lineTo(0, -44);
+    ctx.lineTo(20, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(-6, -20, 2.5, 0, Math.PI * 2);
+    ctx.arc(7, -26, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   private renderParticlesAndTexts(ctx: CanvasRenderingContext2D): void {
