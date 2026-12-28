@@ -2,32 +2,39 @@
 <html lang="uk">
   <head>
     <meta charset="UTF-8" />
-    <title>Друкована листівка A4 (300 DPI) — Нічна місія: Операція Подарунок</title>
+    <title>Друкована листівка A4 — Нічна місія: Операція Подарунок</title>
     <style>
       @page {
         size: A4 portrait;
         margin: 0;
       }
 
-      * {
+      *,
+      *::before,
+      *::after {
         box-sizing: border-box;
       }
 
+      html,
       body {
         margin: 0;
         padding: 0;
         background: #0d1124;
         color: #fff8eb;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+
+      .screen-wrap {
         display: flex;
         flex-direction: column;
         align-items: center;
+        padding: 16px;
       }
 
       .toolbar {
         width: 100%;
-        max-width: 820px;
-        margin: 16px auto;
+        max-width: 794px;
+        margin-bottom: 16px;
         padding: 14px 18px;
         border-radius: 16px;
         background: rgba(24, 30, 64, 0.95);
@@ -59,6 +66,7 @@
         color: #ffe49e;
         font-weight: 700;
         font-size: 13px;
+        text-decoration: none;
         cursor: pointer;
       }
 
@@ -68,10 +76,11 @@
         border: none;
       }
 
+      /* Screen preview sized comfortably to A4 aspect ratio (1 : 1.4142) */
       .a4-sheet {
         position: relative;
-        width: 210mm;
-        height: 297mm;
+        width: min(100%, 794px);
+        aspect-ratio: 210 / 297;
         background: #121938;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
         overflow: hidden;
@@ -81,74 +90,116 @@
         width: 100%;
         height: 100%;
         display: block;
-        object-fit: cover;
+        object-fit: contain;
       }
 
-      /* Exact coordinates matching the 680x680 white QR square inside 2480x3508 A4 PNG:
-         qr_x = (2480 - 680)/2 = 900 -> 900 / 2480 = 36.2903%
-         qr_y = 2060 + 122 = 2182 -> 2182 / 3508 = 62.2007%
-         qr_w = 680 / 2480 = 27.4194%
-         qr_h = 680 / 3508 = 19.3843%
+      /* Exact coordinates matching the inner QR square (648x648 at x=916, y=2154 inside 2480x3507):
+         left = 916 / 2480 = 36.9355%
+         top = 2154 / 3507 = 61.4200%
+         width = 648 / 2480 = 26.1290%
+         height = 648 / 3507 = 18.4773%
       */
       .qr-slot {
         position: absolute;
-        left: 36.2903%;
-        top: 62.2007%;
-        width: 27.4194%;
-        height: 19.3843%;
-        display: flex;
+        left: 36.9355%;
+        top: 61.42%;
+        width: 26.129%;
+        height: 18.4773%;
+        display: none;
         align-items: center;
         justify-content: center;
-        padding: 3.2%;
+        background: #ffffff;
+        border-radius: 8px;
+        padding: 2.2%;
       }
 
       .qr-slot img {
         width: 100%;
         height: 100%;
         object-fit: contain;
-        display: none;
       }
 
+      /* Zero-overflow single-page print rule: fits 100% of any A4 or Letter printable box without spilling onto Page 2! */
       @media print {
+        html,
         body {
-          background: none;
+          width: 100%;
+          height: auto;
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow: hidden !important;
+          background: #121938 !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
         }
+
+        .screen-wrap {
+          padding: 0 !important;
+          margin: 0 auto !important;
+          width: 100% !important;
+          max-width: 210mm !important;
+          height: auto !important;
+          max-height: 296.4mm !important;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+        }
+
         .toolbar {
           display: none !important;
         }
+
         .a4-sheet {
-          box-shadow: none;
-          margin: 0;
+          width: min(100%, calc(99.5vh * 210 / 297), 209.4mm) !important;
+          height: auto !important;
+          max-width: 209.4mm !important;
+          max-height: 296.2mm !important;
+          aspect-ratio: 210 / 297 !important;
+          box-shadow: none !important;
+          margin: 0 auto !important;
+          page-break-after: avoid !important;
+          page-break-before: avoid !important;
+          break-inside: avoid !important;
         }
       }
     </style>
   </head>
   <body>
-    <div class="toolbar">
-      <div class="toolbar-info">
-        <strong>Листівка A4 (210 × 297 мм, 300 DPI)</strong><br />
-        Можеш роздрукувати чистий шаблон і вклеїти QR-код, або завантажити свій файл QR-коду прямо в рамку перед друком:
+    <div class="screen-wrap">
+      <div class="toolbar">
+        <div class="toolbar-info">
+          <strong>Готова листівка A4 (210 × 297 мм, 300 DPI) з вашим QR-кодом</strong><br />
+          Поруч у папці <code>printable/</code> вже лежить готовий 1-сторінковий PDF
+          <code>lystivka-a4-qr-2027.pdf</code>. За потреби можна замінити QR-код нижче:
+        </div>
+        <div class="toolbar-actions">
+          <a class="btn primary" href="./lystivka-a4-qr-2027.pdf" download>
+            Завантажити готовий A4 PDF
+          </a>
+          <label class="btn">
+            Замінити QR-код
+            <input type="file" id="qrFile" accept="image/*" style="display: none" />
+          </label>
+          <button type="button" class="btn" onclick="window.print()">
+            Друкувати з браузера
+          </button>
+        </div>
       </div>
-      <div class="toolbar-actions">
-        <label class="btn">
-          Завантажити зображення QR-коду
-          <input type="file" id="qrFile" accept="image/*" style="display: none" />
-        </label>
-        <button type="button" class="btn primary" onclick="window.print()">
-          Друкувати A4 / Зберегти PDF
-        </button>
-      </div>
-    </div>
 
-    <div class="a4-sheet">
-      <img src="./lystivka-a4-qr-2027.png" alt="Новорічна листівка A4" class="card-bg" />
-      <div class="qr-slot">
-        <img id="qrPreview" alt="QR Code" />
+      <div class="a4-sheet">
+        <img src="./lystivka-a4-qr-2027.png" alt="Новорічна листівка A4" class="card-bg" />
+        <div class="qr-slot" id="qrSlot">
+          <img id="qrPreview" alt="Custom QR Code" />
+        </div>
       </div>
     </div>
 
     <script>
       const fileInput = document.getElementById('qrFile');
+      const qrSlot = document.getElementById('qrSlot');
       const qrPreview = document.getElementById('qrPreview');
       fileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
@@ -156,7 +207,7 @@
         const reader = new FileReader();
         reader.onload = () => {
           qrPreview.src = reader.result;
-          qrPreview.style.display = 'block';
+          qrSlot.style.display = 'flex';
         };
         reader.readAsDataURL(file);
       });
