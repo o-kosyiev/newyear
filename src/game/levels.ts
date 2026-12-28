@@ -1,6 +1,6 @@
 import type { LevelDefinition, LevelId } from './types';
 
-export const TOTAL_LEVELS = 5;
+export const TOTAL_LEVELS = 8;
 
 export const LEVELS: Record<LevelId, LevelDefinition> = {
   1: {
@@ -8,9 +8,10 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     mode: 'runner',
     biome: 'apartment',
     title: 'Нічна Квартира: Тиха Розвідка',
-    shortLabel: 'Рівень 1/5',
-    chipLabel: '1 • Квартира',
+    shortLabel: 'Рівень 1/8',
+    chipLabel: '1•Квартира',
     targetItems: 36,
+    progressUnitIcon: '🎄',
     runSpeed: 232,
     introTip:
       'Маршрут крізь кухню, коридор і вітальню. Збирай рибки й мандаринки, утримуй палець у стрибку для плавного ширяння та оминай скляні ялинкові кульки!',
@@ -30,9 +31,10 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     mode: 'runner',
     biome: 'rooftops',
     title: 'Зимові Дахи та Карнизи',
-    shortLabel: 'Рівень 2/5',
-    chipLabel: '2 • Дахи',
+    shortLabel: 'Рівень 2/8',
+    chipLabel: '2•Дахи 🏮',
     targetItems: 40,
+    progressUnitIcon: '🎄',
     runSpeed: 244,
     introTip:
       'Щоб подушка підкинула високо на засніжений дах — натисни стрибок прямо на ній! Додаткове завдання: запали лапкою 3 зимові ліхтарики (🏮 3/3).',
@@ -54,9 +56,10 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     mode: 'runner',
     biome: 'snowy-street',
     title: 'Засніжена Вулиця та Ярмарок',
-    shortLabel: 'Рівень 3/5',
-    chipLabel: '3 • Вулиця',
+    shortLabel: 'Рівень 3/8',
+    chipLabel: '3•Вулиця',
     targetItems: 42,
+    progressUnitIcon: '🎄',
     runSpeed: 254,
     introTip:
       'Вечірня вулиця з ярмарком! Блискуча крига прискорює ковзання для далеких стрибків, пухкі кучугури снігу гальмують лапки, а пилосос у шапочці Санти дає +2 ✨ зверху!',
@@ -76,12 +79,13 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     mode: 'catcher',
     biome: 'winter-courtyard',
     title: 'Зимовий Дворик: Снігопад Смаколиків',
-    shortLabel: 'Рівень 4/5',
-    chipLabel: '4 • Снігопад',
+    shortLabel: 'Рівень 4/8',
+    chipLabel: '4•Сніг ❄️',
     targetItems: 38,
+    progressUnitIcon: '❄️',
     runSpeed: 310,
     introTip:
-      'Новий режим! Води пальцем вліво-вправо по екрану: лови мандаринки, рибки та чарівні сніжинки (+2 ✨ і сповільнення), але ухиляйся від скляних ялинкових кульок!',
+      'Води пальцем вліво-вправо по екрану: лови мандаринки, рибки та чарівні сніжинки (+2 ✨ і сповільнення), але ухиляйся від скляних ялинкових кульок!',
     startHint: 'Веди пальцем вліво-вправо ↔️ Лови смаколики й сніжинки, оминай кульки!',
     questTarget: 0,
     questIcon: '',
@@ -97,14 +101,15 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     id: 5,
     mode: 'runner',
     biome: 'fireplace-hall',
-    title: 'Камінна Зала: Шлях до Ялинки',
-    shortLabel: 'Рівень 5/5',
-    chipLabel: '5 • Камінна зала',
+    title: 'Камінна Зала: Святкові Дзвіночки',
+    shortLabel: 'Рівень 5/8',
+    chipLabel: '5•Камін 🔔',
     targetItems: 45,
+    progressUnitIcon: '🔔',
     runSpeed: 262,
     introTip:
-      'Фінальний ривок у теплій камінній залі! Збери святкові ласощі та дзенькни лапкою у стрибку по 3 Золотих Дзвіночках (🔔 3/3), щоб засвітити Головну Ялинку 2027!',
-    startHint: 'Фінал! Стрибай на подушках і дзенькни по 3 Золотих Дзвіночках 🔔',
+      'У теплій камінній залі збери святкові ласощі та дзенькни лапкою у стрибку по 3 Золотих Дзвіночках (🔔 3/3), щоб прочинити двері до спальні!',
+    startHint: 'Стрибай на подушках і дзенькни по 3 Золотих Дзвіночках 🔔',
     questKind: 'bell',
     questTarget: 3,
     questIcon: '🔔',
@@ -117,6 +122,75 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     hasIceAndSnow: false,
     hasFireworks: true,
   },
+  6: {
+    id: 6,
+    mode: 'stealth',
+    biome: 'stealth-bedroom',
+    title: 'Тихий тигидик',
+    shortLabel: 'Рівень 6/8',
+    chipLabel: '6•Стелс 👀',
+    targetItems: 100,
+    progressUnitIcon: '% 🐾',
+    runSpeed: 195,
+    introTip:
+      'Котячий стелс! Тримай палець на екрані, щоб крастися до ялинки й збирати смаколики, поки господиня спить. Щойно вона почне прокидатися (?! → 👀) — миттєво відпускай палець, щоб сісти з максимально невинною мордочкою!',
+    startHint: 'ТРИМАЙ палець — крастися 🐾 ВІДПУСТИ — невинна мордочка 😇',
+    questTarget: 0,
+    questIcon: '',
+    hasPlatforms: false,
+    hasPillows: false,
+    hasSnowflakes: false,
+    hasStarMagnet: false,
+    hasSantaVacuum: false,
+    hasIceAndSnow: false,
+    hasFireworks: false,
+  },
+  7: {
+    id: 7,
+    mode: 'shell',
+    biome: 'tree-gifts-rug',
+    title: 'Де сховався подарунок?',
+    shortLabel: 'Рівень 7/8',
+    chipLabel: '7•Коробки',
+    targetItems: 3,
+    progressUnitIcon: '📦',
+    runSpeed: 0,
+    introTip:
+      'Котячі наперстки! Другий пухнастий агент застрибує разом із подарунком в одну зі святкових коробок, і вони перемішуються. Уважно стеж та вгадай коробку в 3 раундах із прискоренням!',
+    startHint: 'Стеж, у яку коробку застрибнув котик, і тапни по ній! 📦🐾',
+    questTarget: 0,
+    questIcon: '',
+    hasPlatforms: false,
+    hasPillows: false,
+    hasSnowflakes: false,
+    hasStarMagnet: false,
+    hasSantaVacuum: false,
+    hasIceAndSnow: false,
+    hasFireworks: false,
+  },
+  8: {
+    id: 8,
+    mode: 'doodle',
+    biome: 'giant-tree-climb',
+    title: 'Підкорення ялинки',
+    shortLabel: 'Рівень 8/8',
+    chipLabel: '8•Ялинка🎄',
+    targetItems: 100,
+    progressUnitIcon: '% 🌟',
+    runSpeed: 360,
+    introTip:
+      'Фінальний вертикальний штурм (Doodle Jump)! Котик сам стрибає вгору по гілках ялинки та поличках — води пальцем вліво-вправо (або тапай зліва/справа), збирай смаколики й дістанься верхівки, щоб скинути подарунок!',
+    startHint: 'Веди пальцем або тапай вліво-вправо ↔️ Стрибай до верхівки ялинки! 🌟',
+    questTarget: 0,
+    questIcon: '',
+    hasPlatforms: true,
+    hasPillows: true,
+    hasSnowflakes: true,
+    hasStarMagnet: false,
+    hasSantaVacuum: false,
+    hasIceAndSnow: false,
+    hasFireworks: true,
+  },
 };
 
 export const LEVEL_LIST: LevelDefinition[] = [
@@ -125,17 +199,23 @@ export const LEVEL_LIST: LevelDefinition[] = [
   LEVELS[3],
   LEVELS[4],
   LEVELS[5],
+  LEVELS[6],
+  LEVELS[7],
+  LEVELS[8],
 ];
 
 export function getLevelZoneName(levelId: LevelId, collected: number): string {
   if (levelId === 1) {
-    if (collected < 12) return 'Рівень 1/5 • Нічна кухня';
-    if (collected < 24) return 'Рівень 1/5 • Тихий коридор';
-    return 'Рівень 1/5 • Святкова вітальня';
+    if (collected < 12) return 'Рівень 1/8 • Нічна кухня';
+    if (collected < 24) return 'Рівень 1/8 • Тихий коридор';
+    return 'Рівень 1/8 • Святкова вітальня';
   }
   const lvl = LEVELS[levelId];
   if (levelId === 2) return `${lvl.shortLabel} • Зимові дахи`;
   if (levelId === 3) return `${lvl.shortLabel} • Святкова вулиця`;
   if (levelId === 4) return `${lvl.shortLabel} • Снігопад смаколиків`;
-  return `${lvl.shortLabel} • Камінна зала`;
+  if (levelId === 5) return `${lvl.shortLabel} • Камінна зала`;
+  if (levelId === 6) return `${lvl.shortLabel} • Тихий тигидик`;
+  if (levelId === 7) return `${lvl.shortLabel} • Де подарунок?`;
+  return `${lvl.shortLabel} • Підкорення ялинки`;
 }

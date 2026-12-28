@@ -64,9 +64,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         <footer className="start-footer">
           <div className="level-selector-box">
             <span className="level-selector-label">
-              Маршрут місії (5 рівнів): обери старт 🎄
+              Маршрут місії (8 рівнів): обери старт 🎄
             </span>
-            <div className="level-chips-row" role="radiogroup" aria-label="Вибір рівня">
+            <div className="level-chips-grid" role="radiogroup" aria-label="Вибір рівня">
               {LEVEL_LIST.map((lvl) => {
                 const active = lvl.id === selectedLevel;
                 return (

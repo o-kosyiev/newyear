@@ -77,6 +77,7 @@ export class CozyRoomRenderer {
     time: number,
     levelId: LevelId,
     collectedInLevel: number,
+    verticalClimbRatio = 0,
   ): void {
     const biome: BiomeId = LEVELS[levelId].biome;
 
@@ -96,11 +97,20 @@ export class CozyRoomRenderer {
       case 'fireplace-hall':
         this.renderFireplaceHallBiome(ctx, width, height, floorY, scrollX, time);
         break;
+      case 'stealth-bedroom':
+        this.renderStealthBedroomBiome(ctx, width, height, floorY, scrollX, time);
+        break;
+      case 'tree-gifts-rug':
+        this.renderTreeGiftsRugBiome(ctx, width, height, floorY, time);
+        break;
+      case 'giant-tree-climb':
+        this.renderGiantTreeClimbBiome(ctx, width, height, time, verticalClimbRatio);
+        break;
     }
   }
 
   // ============================================================================
-  // BIOME 1: COZY NIGHT APARTMENT (Kitchen -> Hallway -> Living Room)
+  // BIOME 1: COZY NIGHT APARTMENT
   // ============================================================================
   private renderApartmentBiome(
     ctx: CanvasRenderingContext2D,
@@ -117,7 +127,6 @@ export class CozyRoomRenderer {
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, width, floorY);
 
-    // Subtle vertical wallpaper stripes
     ctx.strokeStyle = 'rgba(255, 224, 172, 0.028)';
     ctx.lineWidth = 2;
     const stripeSpacing = 38;
@@ -132,7 +141,16 @@ export class CozyRoomRenderer {
     this.renderIndoorWindows(ctx, width, floorY, scrollX, time, false);
     this.renderApartmentFurniture(ctx, width, floorY, scrollX, collectedInLevel, time);
     this.renderFairyGarland(ctx, width, Math.max(48, floorY * 0.09), scrollX * 0.34, time, 4);
-    this.renderWoodFloor(ctx, width, height, floorY, scrollX, '#4a352c', '#2e201b', 'rgba(116, 46, 62, 0.48)');
+    this.renderWoodFloor(
+      ctx,
+      width,
+      height,
+      floorY,
+      scrollX,
+      '#4a352c',
+      '#2e201b',
+      'rgba(116, 46, 62, 0.48)',
+    );
   }
 
   private renderApartmentFurniture(
@@ -228,7 +246,7 @@ export class CozyRoomRenderer {
   }
 
   // ============================================================================
-  // BIOME 2: STARRY WINTER ROOFTOPS & BALCONIES (Outdoor Moonlight!)
+  // BIOME 2: STARRY WINTER ROOFTOPS & BALCONIES
   // ============================================================================
   private renderRooftopsBiome(
     ctx: CanvasRenderingContext2D,
@@ -238,7 +256,6 @@ export class CozyRoomRenderer {
     scrollX: number,
     time: number,
   ): void {
-    // Deep open starry winter sky
     const sky = ctx.createLinearGradient(0, 0, 0, floorY);
     sky.addColorStop(0, '#061028');
     sky.addColorStop(0.55, '#132856');
@@ -246,20 +263,17 @@ export class CozyRoomRenderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, floorY);
 
-    // Twinkling stars
     ctx.fillStyle = '#fff9e6';
     for (let i = 0; i < 28; i++) {
       const sx = ((i * 89 - scrollX * 0.05) % (width + 40) + (width + 40)) % (width + 40) - 20;
       const sy = 38 + ((i * 47) % Math.max(120, floorY * 0.48));
-      const tw = 0.45 + 0.55 * Math.sin(time * 2.5 + i * 1.9);
-      ctx.globalAlpha = tw;
+      ctx.globalAlpha = 0.45 + 0.55 * Math.sin(time * 2.5 + i * 1.9);
       ctx.beginPath();
       ctx.arc(sx, sy, (i % 3) * 0.6 + 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // Giant Golden Winter Full Moon
     const moonX = width * 0.76;
     const moonY = Math.max(96, floorY * 0.22);
     const halo = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 95);
@@ -276,7 +290,6 @@ export class CozyRoomRenderer {
     ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
     ctx.fill();
 
-    // Distant city towers silhouette (0.18x)
     const towerW = 86;
     const tOff = -((scrollX * 0.18) % towerW);
     for (let x = tOff - towerW; x < width + towerW; x += towerW) {
@@ -292,7 +305,6 @@ export class CozyRoomRenderer {
       }
     }
 
-    // Midground pitched snowy rooftops & smoking brick chimneys (0.45x)
     const roofSpan = 260;
     const rPar = scrollX * 0.45;
     const firstR = Math.floor(rPar / roofSpan) - 1;
@@ -302,7 +314,6 @@ export class CozyRoomRenderer {
       const rx = r * roofSpan - rPar;
       const peakH = 118 + (Math.abs(r) % 2) * 26;
 
-      // Brick chimney with rising smoke puffs
       const chX = rx + 178;
       const chY = floorY - peakH - 18;
       ctx.fillStyle = '#4a2c35';
@@ -312,7 +323,6 @@ export class CozyRoomRenderer {
       ctx.roundRect(chX - 3, chY - 3, 34, 8, 4);
       ctx.fill();
 
-      // Cozy smoke rings drifting up
       for (let s = 0; s < 3; s++) {
         const age = (time * 0.55 + s * 0.33 + (r % 3) * 0.2) % 1;
         ctx.save();
@@ -324,7 +334,6 @@ export class CozyRoomRenderer {
         ctx.restore();
       }
 
-      // Pitched roof silhouette
       ctx.fillStyle = '#1b2c52';
       ctx.beginPath();
       ctx.moveTo(rx - 12, floorY);
@@ -333,7 +342,6 @@ export class CozyRoomRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Snow ridge along roof slope
       ctx.strokeStyle = '#dbeeff';
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -343,7 +351,6 @@ export class CozyRoomRenderer {
       ctx.lineTo(rx + roofSpan + 6, floorY - 2);
       ctx.stroke();
 
-      // Glowing attic dormer window
       const wx = rx + roofSpan * 0.46 - 14;
       const wy = floorY - peakH * 0.55;
       ctx.fillStyle = '#ffd57e';
@@ -352,32 +359,15 @@ export class CozyRoomRenderer {
       ctx.fill();
     }
 
-    // Outdoor string lights across sky
     this.renderFairyGarland(ctx, width, Math.max(54, floorY * 0.11), scrollX * 0.38, time, 4);
-
-    // Full-sky gently falling snowflakes
     this.renderFullSkySnow(ctx, width, floorY);
 
-    // Foreground rooftop snow ledge & brick parapet
     const parapetGrad = ctx.createLinearGradient(0, floorY, 0, height);
     parapetGrad.addColorStop(0, '#363d5c');
     parapetGrad.addColorStop(1, '#1d2238');
     ctx.fillStyle = parapetGrad;
     ctx.fillRect(0, floorY, width, height - floorY);
 
-    // Brick seams
-    ctx.strokeStyle = 'rgba(12, 15, 30, 0.45)';
-    ctx.lineWidth = 2;
-    const brickW = 68;
-    const bOff = -(scrollX % brickW);
-    for (let x = bOff; x < width + brickW; x += brickW) {
-      ctx.beginPath();
-      ctx.moveTo(x, floorY + 12);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-
-    // Thick fluffy snow cap along rooftop edge
     ctx.fillStyle = '#eef6ff';
     ctx.fillRect(0, floorY - 6, width, 15);
     ctx.fillStyle = '#c5dcf5';
@@ -395,7 +385,6 @@ export class CozyRoomRenderer {
     scrollX: number,
     time: number,
   ): void {
-    // Crisp winter evening sky with warm market horizon glow
     const sky = ctx.createLinearGradient(0, 0, 0, floorY);
     sky.addColorStop(0, '#0d1b36');
     sky.addColorStop(0.65, '#1f3963');
@@ -403,7 +392,6 @@ export class CozyRoomRenderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, floorY);
 
-    // Distant snowy pine forest silhouette (0.24x)
     const treeStep = 74;
     const treePar = scrollX * 0.24;
     const t0 = Math.floor(treePar / treeStep) - 1;
@@ -414,7 +402,6 @@ export class CozyRoomRenderer {
       this.drawSnowyPine(ctx, tx, floorY - 12, th, '#17304a', 'rgba(218, 236, 255, 0.35)');
     }
 
-    // Midground Christmas Market wooden chalets, streetlamps & snowmen (0.5x)
     const blockW = 330;
     const mPar = scrollX * 0.5;
     const b0 = Math.floor(mPar / blockW) - 1;
@@ -422,8 +409,6 @@ export class CozyRoomRenderer {
 
     for (let b = b0; b <= b1; b++) {
       const bx = b * blockW - mPar;
-
-      // Cozy wooden Christmas Market booth
       const stallX = bx + 26;
       const stallW = 138;
       const stallH = 112;
@@ -434,7 +419,6 @@ export class CozyRoomRenderer {
       ctx.roundRect(stallX, stallY + 20, stallW, stallH - 20, 6);
       ctx.fill();
 
-      // Warm glowing booth counter window
       const winGlow = ctx.createRadialGradient(
         stallX + stallW / 2,
         stallY + 56,
@@ -455,7 +439,6 @@ export class CozyRoomRenderer {
       ctx.roundRect(stallX + 16, stallY + 34, stallW - 32, 42, 5);
       ctx.fill();
 
-      // Festive red & cream awning roof + snow cap
       ctx.fillStyle = '#b63442';
       ctx.beginPath();
       ctx.moveTo(stallX - 12, stallY + 26);
@@ -472,7 +455,6 @@ export class CozyRoomRenderer {
       ctx.lineTo(stallX + stallW + 10, stallY + 25);
       ctx.stroke();
 
-      // Vintage Wrought-Iron Streetlamp with wreath
       const lampX = bx + 218;
       const lampTopY = floorY - 178;
       ctx.fillStyle = '#24293d';
@@ -493,14 +475,12 @@ export class CozyRoomRenderer {
       ctx.roundRect(lampX - 11, lampTopY - 12, 22, 24, 6);
       ctx.fill();
 
-      // Cute pine wreath on lamppost
       ctx.strokeStyle = '#2f8f5b';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(lampX, lampTopY + 26, 9, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Cheerful Snowman next to lamppost
       const smX = bx + 276;
       ctx.fillStyle = '#e8f3ff';
       ctx.beginPath();
@@ -508,7 +488,6 @@ export class CozyRoomRenderer {
       ctx.arc(smX, floorY - 44, 14, 0, Math.PI * 2);
       ctx.arc(smX, floorY - 64, 10, 0, Math.PI * 2);
       ctx.fill();
-      // Red scarf & carrot nose
       ctx.fillStyle = '#e63946';
       ctx.fillRect(smX - 10, floorY - 56, 20, 5);
       ctx.fillStyle = '#ff8c24';
@@ -521,7 +500,6 @@ export class CozyRoomRenderer {
 
     this.renderFullSkySnow(ctx, width, floorY);
 
-    // Snow-covered cobblestone street floor
     const streetGrad = ctx.createLinearGradient(0, floorY, 0, height);
     streetGrad.addColorStop(0, '#dbe9f8');
     streetGrad.addColorStop(0.16, '#9cb4cf');
@@ -530,7 +508,6 @@ export class CozyRoomRenderer {
     ctx.fillStyle = streetGrad;
     ctx.fillRect(0, floorY - 4, width, height - floorY + 4);
 
-    // Cobblestone pattern
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     const cobW = 44;
     const cOff = -(scrollX % cobW);
@@ -543,7 +520,7 @@ export class CozyRoomRenderer {
   }
 
   // ============================================================================
-  // BIOME 4: WINTER COURTYARD PORCH (Symmetric Frame for Vertical Catcher!)
+  // BIOME 4: WINTER COURTYARD PORCH
   // ============================================================================
   private renderWinterCourtyardBiome(
     ctx: CanvasRenderingContext2D,
@@ -552,7 +529,6 @@ export class CozyRoomRenderer {
     floorY: number,
     time: number,
   ): void {
-    // Northern aurora winter night sky
     const sky = ctx.createLinearGradient(0, 0, 0, floorY);
     sky.addColorStop(0, '#071529');
     sky.addColorStop(0.45, '#123152');
@@ -560,7 +536,6 @@ export class CozyRoomRenderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, floorY);
 
-    // Soft aurora borealis ribbon shimmer
     const aurora = ctx.createLinearGradient(0, floorY * 0.14, width, floorY * 0.36);
     aurora.addColorStop(0, 'rgba(72, 219, 172, 0)');
     aurora.addColorStop(0.5, `rgba(82, 232, 178, ${0.13 + Math.sin(time * 1.4) * 0.04})`);
@@ -568,7 +543,6 @@ export class CozyRoomRenderer {
     ctx.fillStyle = aurora;
     ctx.fillRect(0, floorY * 0.08, width, floorY * 0.35);
 
-    // Cozy cottage silhouette with glowing warm windows in background center
     const houseW = Math.min(250, width * 0.64);
     const houseX = (width - houseW) / 2;
     const houseH = 140;
@@ -583,22 +557,18 @@ export class CozyRoomRenderer {
     ctx.fill();
     ctx.fillRect(houseX, houseY + 32, houseW, houseH - 32);
 
-    // Warm cottage windows
     ctx.fillStyle = 'rgba(255, 214, 126, 0.68)';
     ctx.beginPath();
     ctx.roundRect(houseX + 34, houseY + 54, 46, 52, 8);
     ctx.roundRect(houseX + houseW - 80, houseY + 54, 46, 52, 8);
     ctx.fill();
 
-    // Framing snow-laden pine trees on Left and Right edges
     this.drawSnowyPine(ctx, 26, floorY, 195, '#173b47', 'rgba(232, 245, 255, 0.7)');
     this.drawSnowyPine(ctx, width - 26, floorY, 195, '#173b47', 'rgba(232, 245, 255, 0.7)');
 
-    // Festive fairy garland strung across top of porch
     this.renderFairyGarland(ctx, width, Math.max(58, floorY * 0.1), 0, time, 5);
     this.renderFullSkySnow(ctx, width, floorY);
 
-    // Snowy wooden courtyard deck
     const deckGrad = ctx.createLinearGradient(0, floorY, 0, height);
     deckGrad.addColorStop(0, '#eef7ff');
     deckGrad.addColorStop(0.1, '#6d4934');
@@ -608,7 +578,7 @@ export class CozyRoomRenderer {
   }
 
   // ============================================================================
-  // BIOME 5: GRAND FESTIVE FIREPLACE HALL (Roaring Fire & 2027 Fireworks!)
+  // BIOME 5: GRAND FESTIVE FIREPLACE HALL
   // ============================================================================
   private renderFireplaceHallBiome(
     ctx: CanvasRenderingContext2D,
@@ -618,7 +588,6 @@ export class CozyRoomRenderer {
     scrollX: number,
     time: number,
   ): void {
-    // Rich royal cranberry-burgundy wall
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
     wall.addColorStop(0, '#231122');
     wall.addColorStop(0.6, '#3b1a2d');
@@ -626,10 +595,8 @@ export class CozyRoomRenderer {
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, width, floorY);
 
-    // Tall arched palace windows with New Year 2027 fireworks outside
     this.renderIndoorWindows(ctx, width, floorY, scrollX, time, true);
 
-    // Grand Brick Fireplaces with animated crackling flames & stockings (0.46x)
     const segW = 380;
     const fPar = scrollX * 0.46;
     const s0 = Math.floor(fPar / segW) - 1;
@@ -641,7 +608,6 @@ export class CozyRoomRenderer {
       const fpH = 132;
       const fpY = floorY - fpH;
 
-      // Warm flickering firelight aura on wall & floor
       const flicker = 0.88 + 0.12 * Math.sin(time * 11 + s * 2);
       const fireAura = ctx.createRadialGradient(
         fpX + fpW / 2,
@@ -659,25 +625,21 @@ export class CozyRoomRenderer {
       ctx.arc(fpX + fpW / 2, floorY - 34, 135 * flicker, 0, Math.PI * 2);
       ctx.fill();
 
-      // Stone & brick fireplace surround
       ctx.fillStyle = '#5c342e';
       ctx.beginPath();
       ctx.roundRect(fpX, fpY, fpW, fpH, 8);
       ctx.fill();
 
-      // Mantelpiece shelf
       ctx.fillStyle = '#7d4b38';
       ctx.beginPath();
       ctx.roundRect(fpX - 12, fpY - 8, fpW + 24, 14, 6);
       ctx.fill();
 
-      // Dark hearth opening
       ctx.fillStyle = '#1c0d12';
       ctx.beginPath();
       ctx.roundRect(fpX + 26, fpY + 38, fpW - 52, fpH - 38, [36, 36, 0, 0]);
       ctx.fill();
 
-      // Animated roaring golden-orange flames!
       const cx = fpX + fpW / 2;
       const baseFireY = floorY - 4;
       const flameH1 = 36 + Math.sin(time * 13 + s) * 7;
@@ -695,7 +657,6 @@ export class CozyRoomRenderer {
       ctx.ellipse(cx, baseFireY - 13, 10, flameH1 * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hanging Christmas stockings on mantel
       for (let k = 0; k < 3; k++) {
         const stX = fpX + 24 + k * 44;
         const stY = fpY + 4;
@@ -709,11 +670,214 @@ export class CozyRoomRenderer {
       }
     }
 
-    // Lush double festive garlands
     this.renderFairyGarland(ctx, width, Math.max(48, floorY * 0.08), scrollX * 0.34, time, 5);
+    this.renderWoodFloor(
+      ctx,
+      width,
+      height,
+      floorY,
+      scrollX,
+      '#563428',
+      '#331c15',
+      'rgba(34, 106, 76, 0.62)',
+    );
+  }
 
-    // Rich mahogany floor with royal emerald-and-gold carpet runner
-    this.renderWoodFloor(ctx, width, height, floorY, scrollX, '#563428', '#331c15', 'rgba(34, 106, 76, 0.62)');
+  // ============================================================================
+  // BIOME 6: STEALTH COZY LOUNGE ("👀 Тихий тигидик")
+  // ============================================================================
+  private renderStealthBedroomBiome(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    floorY: number,
+    scrollX: number,
+    time: number,
+  ): void {
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, '#0f162e');
+    wall.addColorStop(0.65, '#192242');
+    wall.addColorStop(1, '#23284a');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, width, floorY);
+
+    // Moonlit window on left background
+    this.renderIndoorWindows(ctx, width, floorY, scrollX * 0.6, time, false);
+
+    // Hushed night-light garland
+    this.renderFairyGarland(ctx, width, Math.max(48, floorY * 0.09), scrollX * 0.3, time, 3);
+
+    // Soft teal-plum bedroom carpet & parquet floor
+    this.renderWoodFloor(
+      ctx,
+      width,
+      height,
+      floorY,
+      scrollX,
+      '#3d2d38',
+      '#241922',
+      'rgba(52, 86, 112, 0.52)',
+    );
+  }
+
+  // ============================================================================
+  // BIOME 7: FESTIVE RUG UNDER THE CHRISTMAS TREE ("📦 Де сховався подарунок?")
+  // ============================================================================
+  private renderTreeGiftsRugBiome(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    floorY: number,
+    time: number,
+  ): void {
+    const bg = ctx.createRadialGradient(
+      width * 0.5,
+      floorY * 0.62,
+      30,
+      width * 0.5,
+      floorY * 0.62,
+      height * 0.78,
+    );
+    bg.addColorStop(0, '#3a1f34');
+    bg.addColorStop(0.55, '#221429');
+    bg.addColorStop(1, '#110b1c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Soft warm bokeh light circles floating in background
+    for (let i = 0; i < 16; i++) {
+      const bx = ((i * 73) % width);
+      const by = 70 + ((i * 59) % Math.max(140, floorY - 120));
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2 + i);
+      ctx.save();
+      ctx.globalAlpha = 0.09 + pulse * 0.09;
+      ctx.fillStyle = GARLAND_COLORS[i % GARLAND_COLORS.length];
+      ctx.beginPath();
+      ctx.arc(bx, by, 16 + (i % 4) * 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Lush pine boughs draping across the top corners
+    this.renderFairyGarland(ctx, width, 64, 0, time, 5);
+
+    // Warm wooden floor & large ornate oval festive rug stage!
+    const floorStart = floorY - 65;
+    const wood = ctx.createLinearGradient(0, floorStart, 0, height);
+    wood.addColorStop(0, '#4c3024');
+    wood.addColorStop(1, '#291711');
+    ctx.fillStyle = wood;
+    ctx.fillRect(0, floorStart, width, height - floorStart);
+
+    // Plush circular/oval crimson & gold Christmas rug
+    const rugCx = width * 0.5;
+    const rugCy = floorY + 12;
+    const rugRx = Math.min(210, width * 0.48);
+    const rugRy = 86;
+
+    ctx.save();
+    ctx.fillStyle = '#7c2234';
+    ctx.beginPath();
+    ctx.ellipse(rugCx, rugCy, rugRx, rugRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffd275';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(rugCx, rugCy, rugRx - 10, rugRy - 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // BIOME 8: GIANT CHRISTMAS TREE VERTICAL CLIMB ("🎄 Підкорення ялинки")
+  // ============================================================================
+  private renderGiantTreeClimbBiome(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    time: number,
+    climbRatio: number,
+  ): void {
+    // Sky/Room transitions smoothly as you climb toward the starry skylight crown!
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#08122b');
+    bg.addColorStop(0.55, '#16284c');
+    bg.addColorStop(1, '#271e3d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Twinkling stars & New Year fireworks visible through high skylight windows
+    for (let i = 0; i < 26; i++) {
+      const sx = (i * 67) % width;
+      const sy = ((i * 97 + climbRatio * 340) % height);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.45 * Math.sin(time * 2.8 + i);
+      ctx.fillStyle = '#fff5cc';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const fw of this.fireworks) {
+      const age = (time - fw.born) / fw.duration;
+      const fx = fw.x * width;
+      const fy = fw.y * height * 0.7;
+      const radius = 10 + age * 44;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - age) * 0.75);
+      ctx.fillStyle = fw.color;
+      for (let k = 0; k < 10; k++) {
+        const ang = (k / 10) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(ang) * radius, fy + Math.sin(ang) * radius, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Giant Evergreen Christmas Tree Silhouette running up the center!
+    // Tapers gently as climbRatio approaches 1.0 (the golden star summit!)
+    const center = width * 0.5;
+    const taper = 1 - climbRatio * 0.58;
+    const halfTreeW = Math.max(68, width * 0.46 * taper);
+
+    // Tree trunk core
+    ctx.fillStyle = '#3b2318';
+    const trunkW = Math.max(22, 46 * taper);
+    ctx.fillRect(center - trunkW / 2, 0, trunkW, height);
+
+    // Layered deep pine foliage tiers scrolling vertically
+    const tierH = 140;
+    const vOffset = (climbRatio * 2400) % tierH;
+    for (let y = -tierH + vOffset; y < height + tierH; y += tierH) {
+      ctx.fillStyle = 'rgba(20, 74, 52, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(center, y - 45);
+      ctx.lineTo(center - halfTreeW, y + tierH * 0.85);
+      ctx.lineTo(center + halfTreeW, y + tierH * 0.85);
+      ctx.closePath();
+      ctx.fill();
+
+      // Diagonal warm fairy-light strand across tree foliage
+      for (let b = 0; b < 5; b++) {
+        const t = (b + 0.5) / 5;
+        const bx = center - halfTreeW * 0.72 + t * halfTreeW * 1.44;
+        const by = y + 18 + t * 44;
+        const colorIndex =
+          ((b + Math.floor(y / 50)) % GARLAND_COLORS.length + GARLAND_COLORS.length) %
+          GARLAND_COLORS.length;
+        const col = GARLAND_COLORS[colorIndex];
+        const glow = ctx.createRadialGradient(bx, by, 1.5, bx, by, 14);
+        glow.addColorStop(0, col);
+        glow.addColorStop(1, 'rgba(255, 200, 90, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(bx, by, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   // ============================================================================
@@ -747,7 +911,6 @@ export class CozyRoomRenderer {
       ctx.fillStyle = skyGrad;
       ctx.fillRect(startX, winY, winW, winH);
 
-      // Moon
       const moonX = startX + winW * 0.72;
       const moonY = winY + winH * 0.24;
       ctx.fillStyle = '#fff6d1';

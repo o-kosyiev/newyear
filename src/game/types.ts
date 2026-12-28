@@ -1,17 +1,21 @@
 export type CharacterId = 'murka' | 'kurt';
 
-export type LevelId = 1 | 2 | 3 | 4 | 5;
+export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export type LevelMode = 'runner' | 'catcher';
+export type LevelMode = 'runner' | 'catcher' | 'stealth' | 'shell' | 'doodle';
 
 export type BiomeId =
   | 'apartment'
   | 'rooftops'
   | 'snowy-street'
   | 'winter-courtyard'
-  | 'fireplace-hall';
+  | 'fireplace-hall'
+  | 'stealth-bedroom'
+  | 'tree-gifts-rug'
+  | 'giant-tree-climb';
 
 export type GameScreen =
+  | 'intro'
   | 'select'
   | 'playing'
   | 'level-clear'
@@ -27,7 +31,6 @@ export interface CharacterProfile {
   accentColor: string;
 }
 
-// Edible / joyful collectibles ONLY (Christmas ornaments are non-edible hazards!)
 export type CollectibleKind = 'tangerine' | 'treat' | 'snowflake' | 'star-magnet';
 
 export type ObstacleKind = 'slipper' | 'vacuum' | 'gifts' | 'plant';
@@ -49,7 +52,7 @@ export interface OrnamentHazard {
   y: number;
   baseY: number;
   radius: number;
-  anchorY: number | null; // if hanging from garland/eaves
+  anchorY: number | null;
   swayPhase: number;
   rollingVx: number;
   hitAlready: boolean;
@@ -122,6 +125,35 @@ export interface FallingEntity {
   done: boolean;
 }
 
+// Level 8: Vertical Doodle Jump Branch / Shelf entity
+export interface DoodleBranch {
+  id: number;
+  x: number;
+  y: number; // world Y (goes negative as cat climbs up!)
+  width: number;
+  kind: 'pine-branch' | 'wood-shelf' | 'moving-branch' | 'snow-fragile';
+  vx: number;
+  hasPillow: boolean;
+  broken: boolean;
+  bounceAnim: number;
+}
+
+// Level 7: Shell Game Gift Box entity
+export interface ShellBox {
+  id: number;
+  slotIndex: number;
+  x: number;
+  y: number;
+  startX: number;
+  targetX: number;
+  arcDir: 1 | -1;
+  hasCatAndGift: boolean;
+  isOpen: boolean;
+  wiggleTimer: number;
+}
+
+export type StealthWatcherState = 'sleeping' | 'stirring' | 'looking';
+
 export interface SparkleParticle {
   x: number;
   y: number;
@@ -152,6 +184,7 @@ export interface LevelDefinition {
   shortLabel: string;
   chipLabel: string;
   targetItems: number;
+  progressUnitIcon: string;
   runSpeed: number;
   introTip: string;
   startHint: string;
@@ -173,6 +206,7 @@ export interface HudSnapshot {
   mode: LevelMode;
   collected: number;
   target: number;
+  progressUnitIcon: string;
   zoneLabel: string;
   magnetSecondsLeft: number;
   slowMoSecondsLeft: number;
@@ -181,5 +215,6 @@ export interface HudSnapshot {
   questDone: number;
   questTarget: number;
   questIcon: string;
+  stealthState?: StealthWatcherState;
   hintText: string | null;
 }

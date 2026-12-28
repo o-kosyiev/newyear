@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { FinaleOverlay } from './components/FinaleOverlay';
 import { HudBar } from './components/HudBar';
+import { IntroScreen } from './components/IntroScreen';
 import { LevelTransitionModal } from './components/LevelTransitionModal';
 import { SoundToggle } from './components/SoundToggle';
 import { StartScreen } from './components/StartScreen';
@@ -15,7 +16,8 @@ const INITIAL_HUD: HudSnapshot = {
   mode: 'runner',
   collected: 0,
   target: 36,
-  zoneLabel: 'Рівень 1/5 • Нічна кухня',
+  progressUnitIcon: '🎄',
+  zoneLabel: 'Рівень 1/8 • Нічна кухня',
   magnetSecondsLeft: 0,
   slowMoSecondsLeft: 0,
   comboCount: 0,
@@ -32,13 +34,15 @@ export const App: React.FC = () => {
 
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterId>('murka');
   const [selectedStartLevel, setSelectedStartLevel] = useState<LevelId>(1);
-  const [screen, setScreen] = useState<GameScreen>('select');
+  const [screen, setScreen] = useState<GameScreen>('intro');
   const [completedLevel, setCompletedLevel] = useState<LevelId>(1);
   const [muted, setMuted] = useState<boolean>(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
   useEffect(() => {
     void preloadAllAssets();
+    // Attempt menu jingle playback immediately; iOS Safari will unlock on first tap
+    soundEngine.startMenuMusic();
   }, []);
 
   useEffect(() => {
@@ -70,7 +74,11 @@ export const App: React.FC = () => {
         e.code === 'ArrowLeft' ||
         e.code === 'ArrowRight' ||
         e.code === 'KeyA' ||
-        e.code === 'KeyD'
+        e.code === 'KeyD' ||
+        e.code === 'Digit1' ||
+        e.code === 'Digit2' ||
+        e.code === 'Digit3' ||
+        e.code === 'Digit4'
       ) {
         if (!e.repeat || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
           e.preventDefault();
@@ -97,20 +105,36 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const handleWakeMenuAudio = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.startMenuMusic();
+  }, []);
+
+  const handleProceedToSelect = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.startMenuMusic();
+    engineRef.current?.setScreen('select');
+    setScreen('select');
+  }, []);
+
   const handleSelectCharacter = useCallback((id: CharacterId) => {
     soundEngine.playSelect();
+    soundEngine.startMenuMusic();
     setSelectedCharacter(id);
     engineRef.current?.setCharacter(id);
   }, []);
 
   const handleSelectLevel = useCallback((lvl: LevelId) => {
     soundEngine.playSelect();
+    soundEngine.startMenuMusic();
     setSelectedStartLevel(lvl);
     engineRef.current?.setPreviewLevel(lvl);
   }, []);
 
   const handleStartMission = useCallback(() => {
     soundEngine.unlock();
+    // Stops indian-jingle-bells.mp3 and starts synthesized level music!
     soundEngine.startMusic(selectedStartLevel);
     engineRef.current?.setCharacter(selectedCharacter);
     engineRef.current?.startLevel(selectedStartLevel);
@@ -131,10 +155,11 @@ export const App: React.FC = () => {
 
   const handlePlayOtherCat = useCallback(() => {
     soundEngine.playSelect();
+    // Back on Page 2 (Character Select) -> switch back to indian-jingle-bells.mp3!
+    soundEngine.startMenuMusic();
     const nextCat: CharacterId = selectedCharacter === 'murka' ? 'kurt' : 'murka';
     setSelectedCharacter(nextCat);
     setSelectedStartLevel(1);
-    soundEngine.setLevelMood(1);
     engineRef.current?.setCharacter(nextCat);
     engineRef.current?.setPreviewLevel(1);
     engineRef.current?.setScreen('select');
@@ -151,7 +176,7 @@ export const App: React.FC = () => {
       if (screen !== 'playing') return;
       e.preventDefault();
       soundEngine.unlock();
-      engineRef.current?.handlePointerDown(e.clientX);
+      engineRef.current?.handlePointerDown(e.clientX, e.clientY);
     },
     [screen],
   );
@@ -179,6 +204,13 @@ export const App: React.FC = () => {
       <canvas ref={canvasRef} className="game-canvas" />
 
       <SoundToggle muted={muted} onToggle={handleToggleMute} />
+
+      {screen === 'intro' && (
+        <IntroScreen
+          onWakeAudio={handleWakeMenuAudio}
+          onProceedToSelect={handleProceedToSelect}
+        />
+      )}
 
       {screen === 'select' && (
         <StartScreen

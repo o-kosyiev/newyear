@@ -5,12 +5,17 @@ export type AssetKey =
   | 'murka-run-3'
   | 'murka-jump'
   | 'murka-happy'
+  | 'murka-innocent'
   | 'kurt-portrait'
   | 'kurt-run-1'
   | 'kurt-run-2'
   | 'kurt-run-3'
   | 'kurt-jump'
   | 'kurt-happy'
+  | 'kurt-innocent'
+  | 'viktoriia-sleep'
+  | 'viktoriia-stir'
+  | 'viktoriia-look'
   | 'item-tangerine'
   | 'item-ornament'
   | 'item-treat'
@@ -23,6 +28,8 @@ export type AssetKey =
   | 'prop-pillow'
   | 'prop-lantern'
   | 'prop-bell'
+  | 'prop-box-open'
+  | 'prop-box-closed'
   | 'prop-tree'
   | 'prop-secret-gift';
 
@@ -33,12 +40,17 @@ export const ASSET_PATHS: Record<AssetKey, string> = {
   'murka-run-3': './assets/murka-run-3.png',
   'murka-jump': './assets/murka-jump.png',
   'murka-happy': './assets/murka-happy.png',
+  'murka-innocent': './assets/murka-innocent.png',
   'kurt-portrait': './assets/kurt-portrait.png',
   'kurt-run-1': './assets/kurt-run-1.png',
   'kurt-run-2': './assets/kurt-run-2.png',
   'kurt-run-3': './assets/kurt-run-3.png',
   'kurt-jump': './assets/kurt-jump.png',
   'kurt-happy': './assets/kurt-happy.png',
+  'kurt-innocent': './assets/kurt-innocent.png',
+  'viktoriia-sleep': './assets/viktoriia-sleep.png',
+  'viktoriia-stir': './assets/viktoriia-stir.png',
+  'viktoriia-look': './assets/viktoriia-look.png',
   'item-tangerine': './assets/item-tangerine.png',
   'item-ornament': './assets/item-ornament.png',
   'item-treat': './assets/item-treat.png',
@@ -51,6 +63,8 @@ export const ASSET_PATHS: Record<AssetKey, string> = {
   'prop-pillow': './assets/prop-pillow.png',
   'prop-lantern': './assets/prop-lantern.png',
   'prop-bell': './assets/prop-bell.png',
+  'prop-box-open': './assets/prop-box-open.png',
+  'prop-box-closed': './assets/prop-box-closed.png',
   'prop-tree': './assets/prop-tree.png',
   'prop-secret-gift': './assets/prop-secret-gift.png',
 };
