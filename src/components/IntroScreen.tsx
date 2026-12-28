@@ -11,7 +11,15 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   onProceedToSelect,
 }) => {
   return (
-    <div className="screen-overlay" onPointerDown={onWakeAudio}>
+    <div
+      className="screen-overlay"
+      onPointerDown={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (!target?.closest('button')) {
+          onWakeAudio();
+        }
+      }}
+    >
       <div className="screen-inner">
         <header className="hero-header">
           <div className="year-pill">🎄 Новорічний сюрприз 2027 ✨</div>
@@ -68,8 +76,8 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <li>
               <span className="intro-rule-icon">🎁</span>
               <span>
-                <strong>Головна нагорода:</strong> застрибни на святкову ялинку у фіналі, збий
-                подарунок і дізнайся, де чекає справжній сюрприз!
+                <strong>Головна нагорода + секрети:</strong> збий подарунок із ялинки у фіналі,
+                дізнайся, де чекає сюрприз, і відкрий таємні раунди котиків!
               </span>
             </li>
           </ul>

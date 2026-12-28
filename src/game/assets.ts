@@ -6,6 +6,7 @@ export type AssetKey =
   | 'murka-jump'
   | 'murka-happy'
   | 'murka-innocent'
+  | 'murka-sleep'
   | 'kurt-portrait'
   | 'kurt-run-1'
   | 'kurt-run-2'
@@ -13,6 +14,7 @@ export type AssetKey =
   | 'kurt-jump'
   | 'kurt-happy'
   | 'kurt-innocent'
+  | 'kurt-sleep'
   | 'viktoriia-sleep'
   | 'viktoriia-stir'
   | 'viktoriia-look'
@@ -41,6 +43,7 @@ export const ASSET_PATHS: Record<AssetKey, string> = {
   'murka-jump': './assets/murka-jump.png',
   'murka-happy': './assets/murka-happy.png',
   'murka-innocent': './assets/murka-innocent.png',
+  'murka-sleep': './assets/murka-sleep.png',
   'kurt-portrait': './assets/kurt-portrait.png',
   'kurt-run-1': './assets/kurt-run-1.png',
   'kurt-run-2': './assets/kurt-run-2.png',
@@ -48,6 +51,7 @@ export const ASSET_PATHS: Record<AssetKey, string> = {
   'kurt-jump': './assets/kurt-jump.png',
   'kurt-happy': './assets/kurt-happy.png',
   'kurt-innocent': './assets/kurt-innocent.png',
+  'kurt-sleep': './assets/kurt-sleep.png',
   'viktoriia-sleep': './assets/viktoriia-sleep.png',
   'viktoriia-stir': './assets/viktoriia-stir.png',
   'viktoriia-look': './assets/viktoriia-look.png',

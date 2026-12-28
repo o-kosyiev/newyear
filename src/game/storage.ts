@@ -1,10 +1,11 @@
-import { KURT_SECRET_LEVEL_ID, TOTAL_LEVELS } from './levels';
+import { getCharacterSecretLevel, isSecretLevel, TOTAL_LEVELS } from './levels';
 import type { CharacterId, LevelId } from './types';
 
-const STORAGE_KEY = 'nichna_misiya_2027_progress_v1';
+const STORAGE_KEY = 'nichna_misiya_2027_progress_v2';
 
 export interface PersistedProgress {
   maxUnlockedLevel: LevelId;
+  secretUnlocked: boolean;
   selectedCharacter: CharacterId;
   selectedLevel: LevelId;
   muted: boolean;
@@ -12,16 +13,29 @@ export interface PersistedProgress {
 
 const DEFAULT_PROGRESS: PersistedProgress = {
   maxUnlockedLevel: 1,
+  secretUnlocked: false,
   selectedCharacter: 'murka',
   selectedLevel: 1,
   muted: false,
 };
 
-function clampLevel(val: unknown, maxAllowed: LevelId = TOTAL_LEVELS as LevelId): LevelId {
+function clampMainLevel(val: unknown, maxAllowed: LevelId = TOTAL_LEVELS as LevelId): LevelId {
   const num = typeof val === 'number' ? Math.round(val) : 1;
   if (num < 1) return 1;
   if (num > maxAllowed) return maxAllowed;
   return num as LevelId;
+}
+
+function clampSelectedLevel(
+  val: unknown,
+  maxAllowed: LevelId,
+  char: CharacterId,
+  secretUnlocked: boolean,
+): LevelId {
+  if (typeof val === 'number' && isSecretLevel(val as LevelId) && secretUnlocked) {
+    return getCharacterSecretLevel(char);
+  }
+  return clampMainLevel(val, maxAllowed);
 }
 
 export function hasUrlUnlockOverride(): boolean {
@@ -41,37 +55,36 @@ function checkUrlReset(): void {
     const params = new URLSearchParams(window.location.search);
     if (params.get('reset') === '1') {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem('nichna_misiya_2027_progress_v1');
     }
   } catch {
-    // Ignore storage errors in restricted browsing modes
+    // Ignore storage restrictions
   }
-}
-
-function clampSelectedLevel(val: unknown, maxAllowed: LevelId, char: CharacterId): LevelId {
-  if (val === KURT_SECRET_LEVEL_ID && char === 'kurt') {
-    return KURT_SECRET_LEVEL_ID;
-  }
-  return clampLevel(val, maxAllowed);
 }
 
 function readRawStored(): PersistedProgress {
   if (typeof window === 'undefined') return { ...DEFAULT_PROGRESS };
   checkUrlReset();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem('nichna_misiya_2027_progress_v1');
     if (!raw) return { ...DEFAULT_PROGRESS };
     const parsed = JSON.parse(raw) as Partial<PersistedProgress>;
-    const maxUnlockedLevel = clampLevel(parsed.maxUnlockedLevel, TOTAL_LEVELS as LevelId);
+    const maxUnlockedLevel = clampMainLevel(parsed.maxUnlockedLevel, TOTAL_LEVELS as LevelId);
+    const secretUnlocked = Boolean(parsed.secretUnlocked);
     const selectedCharacter: CharacterId =
       parsed.selectedCharacter === 'kurt' ? 'kurt' : 'murka';
     const selectedLevel = clampSelectedLevel(
       parsed.selectedLevel,
       maxUnlockedLevel,
       selectedCharacter,
+      secretUnlocked,
     );
     const muted = Boolean(parsed.muted);
     return {
       maxUnlockedLevel,
+      secretUnlocked,
       selectedCharacter,
       selectedLevel,
       muted,
@@ -87,6 +100,7 @@ export function loadProgress(): PersistedProgress {
     return {
       ...base,
       maxUnlockedLevel: TOTAL_LEVELS as LevelId,
+      secretUnlocked: true,
     };
   }
   return base;
@@ -98,11 +112,18 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
     patch.maxUnlockedLevel !== undefined
       ? (Math.max(
           currentStored.maxUnlockedLevel,
-          clampLevel(patch.maxUnlockedLevel),
+          clampMainLevel(patch.maxUnlockedLevel),
         ) as LevelId)
       : currentStored.maxUnlockedLevel;
 
-  const effectiveMax = hasUrlUnlockOverride() ? (TOTAL_LEVELS as LevelId) : nextMaxUnlocked;
+  const nextSecretUnlocked =
+    patch.secretUnlocked !== undefined
+      ? currentStored.secretUnlocked || patch.secretUnlocked
+      : currentStored.secretUnlocked;
+
+  const forceUnlock = hasUrlUnlockOverride();
+  const effectiveMax = forceUnlock ? (TOTAL_LEVELS as LevelId) : nextMaxUnlocked;
+  const effectiveSecret = forceUnlock ? true : nextSecretUnlocked;
 
   const nextSelectedChar: CharacterId =
     patch.selectedCharacter !== undefined
@@ -111,15 +132,26 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
 
   const nextSelectedLevel =
     patch.selectedLevel !== undefined
-      ? clampSelectedLevel(patch.selectedLevel, effectiveMax, nextSelectedChar)
-      : clampSelectedLevel(currentStored.selectedLevel, effectiveMax, nextSelectedChar);
+      ? clampSelectedLevel(patch.selectedLevel, effectiveMax, nextSelectedChar, effectiveSecret)
+      : clampSelectedLevel(
+          currentStored.selectedLevel,
+          effectiveMax,
+          nextSelectedChar,
+          effectiveSecret,
+        );
 
   const nextMuted = patch.muted !== undefined ? patch.muted : currentStored.muted;
 
   const toStore: PersistedProgress = {
     maxUnlockedLevel: nextMaxUnlocked,
+    secretUnlocked: nextSecretUnlocked,
     selectedCharacter: nextSelectedChar,
-    selectedLevel: clampSelectedLevel(nextSelectedLevel, nextMaxUnlocked, nextSelectedChar),
+    selectedLevel: clampSelectedLevel(
+      nextSelectedLevel,
+      nextMaxUnlocked,
+      nextSelectedChar,
+      nextSecretUnlocked,
+    ),
     muted: nextMuted,
   };
 
@@ -134,6 +166,7 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
   return {
     ...toStore,
     maxUnlockedLevel: effectiveMax,
+    secretUnlocked: effectiveSecret,
     selectedLevel: nextSelectedLevel,
   };
 }

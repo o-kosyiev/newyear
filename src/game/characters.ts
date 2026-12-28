@@ -5,8 +5,8 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
     id: 'murka',
     name: 'Мурка',
     description:
-      'Трохи незграбна любителька погризти ялинку, зате з розкішним пухнастим хвостом',
-    perkBadge: '🎄 Гризе хвою • Довге ширяння',
+      'Трохи незграбна любителька погризти ялинку з розкішним пухнастим хвостом-парашутом',
+    perkBadge: '🎄 Гризе хвою • 🏝️ Секрет: Майорка',
     sparkleColor: '#ffb6c1',
     accentColor: '#ff9d6c',
   },
@@ -14,8 +14,8 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
     id: 'kurt',
     name: 'Курт',
     description:
-      'Скидає Лего з полиць, тікає на холодильник від дзвінка й воює з лійкою у ванні',
-    perkBadge: '🧱 Скидає Лего • 🚿 Секрет у ванні',
+      'Майстер паркуру: скидає Лего з полиць і тікає на холодильник, коли дзвонять у двері',
+    perkBadge: '🧱 Скидає Лего • 🚿 Секрет: Ванна',
     sparkleColor: '#ffd470',
     accentColor: '#ffab40',
   },

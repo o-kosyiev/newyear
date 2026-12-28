@@ -109,6 +109,9 @@ export class CozyRoomRenderer {
       case 'kurt-bathroom':
         this.renderKurtBathroomBiome(ctx, width, height, floorY, time);
         break;
+      case 'mallorca-balcony':
+        this.renderMallorcaBalconyBiome(ctx, width, height, floorY, time);
+        break;
     }
   }
 
@@ -1227,5 +1230,199 @@ export class CozyRoomRenderer {
 
     // Warm festive garland lights overhead
     this.renderFairyGarland(ctx, width, 58, 0, time, 4);
+  }
+
+  // ============================================================================
+  // BIOME 10: SUNNY SUMMER MALLORCA HOTEL RESTAURANT BALCONY (Murka's Secret!)
+  // ============================================================================
+  private renderMallorcaBalconyBiome(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    floorY: number,
+    time: number,
+  ): void {
+    const seaTopY = Math.round(floorY * 0.48);
+    const beachTopY = Math.round(floorY * 0.72);
+    const terraceTopY = Math.round(floorY * 0.8);
+
+    // 1. Clear Mediterranean Summer Sky
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, seaTopY);
+    skyGrad.addColorStop(0, '#2a8fe8');
+    skyGrad.addColorStop(0.58, '#6ec8ff');
+    skyGrad.addColorStop(1, '#fff3c8');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, seaTopY + 4);
+
+    // Glowing summer sun & rays
+    const sunX = width * 0.8;
+    const sunY = Math.max(118, seaTopY * 0.36);
+    const sunPulse = 1 + Math.sin(time * 2.2) * 0.06;
+    const sunHalo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 110 * sunPulse);
+    sunHalo.addColorStop(0, 'rgba(255, 246, 178, 0.95)');
+    sunHalo.addColorStop(0.4, 'rgba(255, 218, 108, 0.38)');
+    sunHalo.addColorStop(1, 'rgba(255, 218, 108, 0)');
+    ctx.fillStyle = sunHalo;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 110 * sunPulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft drifting summer clouds
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    for (let c = 0; c < 2; c++) {
+      const cx = ((c * 210 + time * (10 + c * 4)) % (width + 120)) - 60;
+      const cy = 115 + c * 46;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.arc(cx + 18, cy - 6, 22, 0, Math.PI * 2);
+      ctx.arc(cx + 38, cy, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant Tramuntana Mallorca coastal headland silhouette
+    ctx.fillStyle = '#6da48c';
+    ctx.beginPath();
+    ctx.moveTo(0, seaTopY + 2);
+    ctx.quadraticCurveTo(width * 0.14, seaTopY - 38, width * 0.32, seaTopY - 12);
+    ctx.quadraticCurveTo(width * 0.42, seaTopY - 2, width * 0.48, seaTopY + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Turquoise-Azure Mediterranean Sea & sparkling waves
+    const seaGrad = ctx.createLinearGradient(0, seaTopY, 0, beachTopY);
+    seaGrad.addColorStop(0, '#0c7fb5');
+    seaGrad.addColorStop(0.55, '#19aecb');
+    seaGrad.addColorStop(1, '#4be2df');
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, seaTopY, width, beachTopY - seaTopY + 4);
+
+    // Animated sun-glitter wave lines
+    ctx.strokeStyle = 'rgba(255, 252, 224, 0.58)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let w = 0; w < 14; w++) {
+      const wy = seaTopY + 14 + (w % 5) * ((beachTopY - seaTopY - 24) / 5);
+      const wx = ((w * 67 + Math.sin(time * 1.8 + w) * 16) % (width - 30)) + 10;
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + 18 + (w % 3) * 7, wy);
+    }
+    ctx.stroke();
+
+    // Little white Mediterranean sailboat gliding on the bay
+    const boatX = ((width * 0.62 + time * 11) % (width - 60)) + 30;
+    const boatY = seaTopY + 28 + Math.sin(time * 2.3) * 2;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(boatX, boatY - 22);
+    ctx.lineTo(boatX + 13, boatY - 3);
+    ctx.lineTo(boatX - 2, boatY - 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d95d39';
+    ctx.beginPath();
+    ctx.moveTo(boatX - 10, boatY - 1);
+    ctx.lineTo(boatX + 15, boatY - 1);
+    ctx.lineTo(boatX + 10, boatY + 5);
+    ctx.lineTo(boatX - 6, boatY + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Golden Sandy Mallorca Beach & white sea foam shoreline
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.beginPath();
+    for (let fx = 0; fx <= width; fx += 28) {
+      const waveY = beachTopY + Math.sin(time * 2.6 + fx * 0.05) * 3;
+      ctx.arc(fx, waveY, 15, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    const sandGrad = ctx.createLinearGradient(0, beachTopY, 0, terraceTopY);
+    sandGrad.addColorStop(0, '#fae09e');
+    sandGrad.addColorStop(1, '#ecc273');
+    ctx.fillStyle = sandGrad;
+    ctx.fillRect(0, beachTopY, width, terraceTopY - beachTopY + 6);
+
+    // Swaying Mediterranean palm fronds at left & right edges
+    ctx.save();
+    const sway = Math.sin(time * 2.0) * 0.05;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side === -1 ? -6 : width + 6, seaTopY + 26);
+      ctx.scale(side === -1 ? 1 : -1, 1);
+      ctx.rotate(sway);
+      ctx.fillStyle = '#248248';
+      for (let f = 0; f < 4; f++) {
+        ctx.save();
+        ctx.rotate(-0.38 + f * 0.24);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(48, -18, 92, 6);
+        ctx.quadraticCurveTo(46, 4, 0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 4. Hotel Restaurant Stone Balustrade Railing overlooking the beach!
+    const railTopY = terraceTopY - 38;
+    ctx.fillStyle = '#f4ead8';
+    ctx.strokeStyle = '#cbb99c';
+    ctx.lineWidth = 1.5;
+    for (let bx = 18; bx < width; bx += 34) {
+      ctx.beginPath();
+      ctx.roundRect(bx, railTopY + 8, 12, 30, 5);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fbf5ea';
+    ctx.beginPath();
+    ctx.roundRect(0, railTopY, width, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e6d7be';
+    ctx.fillRect(0, terraceTopY - 4, width, 7);
+
+    // 5. Spacious Warm Terracotta Hotel Balcony Floor
+    const floorGrad = ctx.createLinearGradient(0, terraceTopY, 0, height);
+    floorGrad.addColorStop(0, '#d8825b');
+    floorGrad.addColorStop(1, '#a95436');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, terraceTopY, width, height - terraceTopY);
+
+    ctx.strokeStyle = 'rgba(110, 42, 22, 0.26)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let tx = -40; tx < width + 60; tx += 54) {
+      ctx.moveTo(tx, terraceTopY);
+      ctx.lineTo(tx - 36, height);
+    }
+    for (let ty = terraceTopY + 26; ty < height; ty += 34) {
+      ctx.moveTo(0, ty);
+      ctx.lineTo(width, ty);
+    }
+    ctx.stroke();
+
+    // 6. Striped Coral & Cream Hotel Restaurant Sun-Awning across the top!
+    const awningH = 54;
+    const stripeW = 34;
+    const count = Math.ceil(width / stripeW) + 1;
+    for (let i = 0; i < count; i++) {
+      const sx = i * stripeW;
+      ctx.fillStyle = i % 2 === 0 ? '#e75a4d' : '#fff8eb';
+      ctx.beginPath();
+      ctx.rect(sx, 0, stripeW, awningH - 10);
+      ctx.arc(sx + stripeW / 2, awningH - 10, stripeW / 2, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(120, 30, 22, 0.22)';
+    ctx.fillRect(0, awningH - 12, width, 3);
   }
 }

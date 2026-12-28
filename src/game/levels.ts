@@ -2,6 +2,15 @@ import type { LevelDefinition, LevelId } from './types';
 
 export const TOTAL_LEVELS = 8;
 export const KURT_SECRET_LEVEL_ID: LevelId = 9;
+export const MURKA_SECRET_LEVEL_ID: LevelId = 10;
+
+export function isSecretLevel(levelId: LevelId): boolean {
+  return levelId === KURT_SECRET_LEVEL_ID || levelId === MURKA_SECRET_LEVEL_ID;
+}
+
+export function getCharacterSecretLevel(character: 'murka' | 'kurt'): LevelId {
+  return character === 'murka' ? MURKA_SECRET_LEVEL_ID : KURT_SECRET_LEVEL_ID;
+}
 
 export const LEVELS: Record<LevelId, LevelDefinition> = {
   1: {
@@ -215,6 +224,29 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     hasIceAndSnow: false,
     hasFireworks: false,
   },
+  10: {
+    id: 10,
+    mode: 'murka-mallorca',
+    biome: 'mallorca-balcony',
+    title: 'Літо на Майорці: Оборона Сніданку',
+    shortLabel: 'Таємний раунд 🏝️',
+    chipLabel: '🏝️ Майорка',
+    targetItems: 14,
+    progressUnitIcon: '🐦',
+    runSpeed: 0,
+    introTip:
+      'Літній спогад Мурки на Майорці! На просторому балконі ресторану готелю нахабні чайки пікірують з моря просто до столика з їжею. Тапай по чайках у польоті, щоб Мурка підстрибувала й відганяла їх від тарілки!',
+    startHint: 'Тапай по чайках у повітрі, щоб Мурка не дала їм долетіти до тарілки! 🏝️🐾',
+    questTarget: 0,
+    questIcon: '',
+    hasPlatforms: false,
+    hasPillows: false,
+    hasSnowflakes: false,
+    hasStarMagnet: false,
+    hasSantaVacuum: false,
+    hasIceAndSnow: false,
+    hasFireworks: false,
+  },
 };
 
 export const LEVEL_LIST: LevelDefinition[] = [
@@ -242,5 +274,6 @@ export function getLevelZoneName(levelId: LevelId, collected: number): string {
   if (levelId === 6) return `${lvl.shortLabel} • Тихий тигидик`;
   if (levelId === 7) return `${lvl.shortLabel} • Де подарунок?`;
   if (levelId === 9) return 'Таємний раунд • Ванна Курта 🚿';
+  if (levelId === 10) return 'Таємний раунд • Майорка 🏝️';
   return `${lvl.shortLabel} • Шлях до Ялинки`;
 }

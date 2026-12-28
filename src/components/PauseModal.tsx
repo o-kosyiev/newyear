@@ -25,7 +25,13 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     character === 'murka' ? ASSET_PATHS['murka-innocent'] : ASSET_PATHS['kurt-innocent'];
 
   return (
-    <div className="modal-backdrop pause-backdrop" role="dialog" aria-modal="true">
+    <div
+      className="modal-backdrop pause-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="cozy-modal-card pause-modal-card">
         <span className="level-badge">
           ⏸ Пауза • {lvl.shortLabel}
@@ -36,21 +42,23 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           className="pause-cat-img"
           draggable={false}
         />
-        <h2 className="modal-title">Місію призупинено 🐾</h2>
-        <p className="modal-text">
-          {cat.name} тихенько перепочиває на килимку й чекає на твій сигнал!
-        </p>
+        <h2 className="modal-title">«{lvl.title}»</h2>
+        <div className="pause-tip-box">
+          <strong>Підказка керування:</strong> {lvl.startHint}
+        </div>
 
         <div className="pause-actions-col">
           <button type="button" className="primary-btn" onClick={onResume}>
             Продовжити місію ▶️
           </button>
-          <button type="button" className="secondary-btn" onClick={onRestartLevel}>
-            Почати цей рівень заново 🔄
-          </button>
-          <button type="button" className="secondary-btn subtle" onClick={onQuitToMenu}>
-            До вибору котика та рівня 🏠
-          </button>
+          <div className="modal-subactions-row">
+            <button type="button" className="secondary-btn" onClick={onRestartLevel}>
+              🔄 Заново
+            </button>
+            <button type="button" className="secondary-btn subtle" onClick={onQuitToMenu}>
+              🏠 У меню
+            </button>
+          </div>
         </div>
       </div>
     </div>

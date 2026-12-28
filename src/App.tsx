@@ -10,7 +10,13 @@ import { SoundToggle } from './components/SoundToggle';
 import { StartScreen } from './components/StartScreen';
 import { areAssetsReady, preloadAllAssets } from './game/assets';
 import { NightMissionEngine } from './game/engine';
-import { KURT_SECRET_LEVEL_ID, TOTAL_LEVELS } from './game/levels';
+import {
+  getCharacterSecretLevel,
+  isSecretLevel,
+  KURT_SECRET_LEVEL_ID,
+  MURKA_SECRET_LEVEL_ID,
+  TOTAL_LEVELS,
+} from './game/levels';
 import { loadProgress, saveProgress } from './game/storage';
 import type { CharacterId, GameScreen, HudSnapshot, LevelId } from './game/types';
 
@@ -44,6 +50,9 @@ export const App: React.FC = () => {
   const [maxUnlockedLevel, setMaxUnlockedLevel] = useState<LevelId>(
     initialSaved.maxUnlockedLevel,
   );
+  const [secretUnlocked, setSecretUnlocked] = useState<boolean>(
+    initialSaved.secretUnlocked,
+  );
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterId>(
     initialSaved.selectedCharacter,
   );
@@ -72,7 +81,8 @@ export const App: React.FC = () => {
         setAssetsReady(true);
       }
     });
-    soundEngine.startMenuMusic();
+    // indian-jingle-bells.mp3 plays STRICTLY on the first screen ('intro')!
+    soundEngine.startIntroMusic();
     return () => {
       cancelled = true;
     };
@@ -87,7 +97,7 @@ export const App: React.FC = () => {
       onLevelClear: (lvl) => {
         setCompletedLevel(lvl);
         setPaused(false);
-        if (lvl !== KURT_SECRET_LEVEL_ID) {
+        if (!isSecretLevel(lvl)) {
           const unlockedNext = Math.min(TOTAL_LEVELS, lvl + 1) as LevelId;
           const updated = saveProgress({
             maxUnlockedLevel: unlockedNext,
@@ -100,8 +110,12 @@ export const App: React.FC = () => {
       },
       onEnterTreeFinale: () => {
         setPaused(false);
-        saveProgress({ maxUnlockedLevel: TOTAL_LEVELS as LevelId });
-        setMaxUnlockedLevel(TOTAL_LEVELS as LevelId);
+        const updated = saveProgress({
+          maxUnlockedLevel: TOTAL_LEVELS as LevelId,
+          secretUnlocked: true,
+        });
+        setMaxUnlockedLevel(updated.maxUnlockedLevel);
+        setSecretUnlocked(updated.secretUnlocked);
         setScreen('finale-tree');
       },
       onTreeFinaleComplete: () => {
@@ -110,7 +124,9 @@ export const App: React.FC = () => {
     });
 
     engine.setCharacter(initialSaved.selectedCharacter);
-    engine.setPreviewLevel(initialSaved.selectedLevel);
+    engine.setPreviewLevel(
+      isSecretLevel(initialSaved.selectedLevel) ? 1 : initialSaved.selectedLevel,
+    );
     engineRef.current = engine;
     engine.startLoop();
 
@@ -192,29 +208,32 @@ export const App: React.FC = () => {
     };
   }, [initialSaved.selectedCharacter, initialSaved.selectedLevel]);
 
-  const handleWakeMenuAudio = useCallback(() => {
+  const handleWakeIntroAudio = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.startMenuMusic();
+    soundEngine.startIntroMusic();
   }, []);
 
   const handlePetMenuCat = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.startMenuMusic();
     soundEngine.playPurr();
   }, []);
 
   const handleProceedToSelect = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playSelect();
-    soundEngine.startMenuMusic();
-    engineRef.current?.setPreviewLevel(selectedStartLevel);
+    // Stop indian-jingle-bells.mp3 when leaving Page 1 ('intro')!
+    soundEngine.enterSelectScreen();
+    engineRef.current?.setPreviewLevel(
+      isSecretLevel(selectedStartLevel) ? 1 : selectedStartLevel,
+    );
     engineRef.current?.setScreen('select');
     setScreen('select');
   }, [selectedStartLevel]);
 
   const handleBackToIntro = useCallback(() => {
     soundEngine.playSelect();
-    soundEngine.startMenuMusic();
+    // Resume indian-jingle-bells.mp3 ONLY on Page 1 ('intro')!
+    soundEngine.startIntroMusic();
     engineRef.current?.setScreen('intro');
     setScreen('intro');
   }, []);
@@ -222,40 +241,44 @@ export const App: React.FC = () => {
   const handleSelectCharacter = useCallback(
     (id: CharacterId) => {
       soundEngine.playSelect();
-      soundEngine.startMenuMusic();
       setSelectedCharacter(id);
-      // Kurt's secret round (9) is exclusive to Kurt; reset to unlocked route if switching to Murka!
+      // If a secret round was highlighted, switch smoothly to the newly selected cat's secret round!
       const nextLvl =
-        id === 'murka' && selectedStartLevel === KURT_SECRET_LEVEL_ID
-          ? (Math.min(TOTAL_LEVELS, maxUnlockedLevel) as LevelId)
+        isSecretLevel(selectedStartLevel) && secretUnlocked
+          ? getCharacterSecretLevel(id)
           : selectedStartLevel;
       setSelectedStartLevel(nextLvl);
       saveProgress({ selectedCharacter: id, selectedLevel: nextLvl });
       engineRef.current?.setCharacter(id);
-      engineRef.current?.setPreviewLevel(nextLvl);
+      engineRef.current?.setPreviewLevel(isSecretLevel(nextLvl) ? 1 : nextLvl);
     },
-    [maxUnlockedLevel, selectedStartLevel],
+    [secretUnlocked, selectedStartLevel],
   );
 
   const handleSelectLevel = useCallback(
     (lvl: LevelId) => {
-      const isKurtSecret = lvl === KURT_SECRET_LEVEL_ID && selectedCharacter === 'kurt';
-      if (!isKurtSecret && lvl > maxUnlockedLevel) return;
+      if (isSecretLevel(lvl)) {
+        if (!secretUnlocked) return;
+        const targetSecret = getCharacterSecretLevel(selectedCharacter);
+        soundEngine.playSelect();
+        setSelectedStartLevel(targetSecret);
+        saveProgress({ selectedLevel: targetSecret });
+        return;
+      }
+      if (lvl > maxUnlockedLevel) return;
       soundEngine.playSelect();
-      soundEngine.startMenuMusic();
       setSelectedStartLevel(lvl);
       saveProgress({ selectedLevel: lvl });
       engineRef.current?.setPreviewLevel(lvl);
     },
-    [maxUnlockedLevel, selectedCharacter],
+    [maxUnlockedLevel, secretUnlocked, selectedCharacter],
   );
 
   const handleStartMission = useCallback(() => {
-    const isKurtSecret =
-      selectedStartLevel === KURT_SECRET_LEVEL_ID && selectedCharacter === 'kurt';
-    const startLvl = isKurtSecret
-      ? KURT_SECRET_LEVEL_ID
-      : (Math.min(selectedStartLevel, maxUnlockedLevel) as LevelId);
+    const startLvl =
+      isSecretLevel(selectedStartLevel) && secretUnlocked
+        ? getCharacterSecretLevel(selectedCharacter)
+        : (Math.min(selectedStartLevel, maxUnlockedLevel) as LevelId);
 
     soundEngine.unlock();
     soundEngine.startMusic(startLvl);
@@ -265,14 +288,11 @@ export const App: React.FC = () => {
     engineRef.current?.setCharacter(selectedCharacter);
     engineRef.current?.startLevel(startLvl);
     setScreen('playing');
-  }, [maxUnlockedLevel, selectedCharacter, selectedStartLevel]);
+  }, [maxUnlockedLevel, secretUnlocked, selectedCharacter, selectedStartLevel]);
 
   const handleContinueNextLevel = useCallback(() => {
     soundEngine.unlock();
-    const nextLvl =
-      completedLevel === KURT_SECRET_LEVEL_ID
-        ? ((maxUnlockedLevel >= 2 ? 2 : 1) as LevelId)
-        : (Math.min(TOTAL_LEVELS, completedLevel + 1) as LevelId);
+    const nextLvl = Math.min(TOTAL_LEVELS, completedLevel + 1) as LevelId;
     soundEngine.setLevelMood(nextLvl);
     setPaused(false);
     setActiveLevel(nextLvl);
@@ -280,29 +300,59 @@ export const App: React.FC = () => {
     saveProgress({ selectedLevel: nextLvl });
     engineRef.current?.startLevel(nextLvl);
     setScreen('playing');
-  }, [completedLevel, maxUnlockedLevel]);
+  }, [completedLevel]);
 
   const handleReplayCompletedLevel = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playSelect();
-    soundEngine.setLevelMood(completedLevel);
+    soundEngine.startMusic(completedLevel);
     setPaused(false);
     setActiveLevel(completedLevel);
     engineRef.current?.startLevel(completedLevel);
     setScreen('playing');
   }, [completedLevel]);
 
-  const handleLaunchKurtSecretRound = useCallback(() => {
+  const handleLaunchCurrentCatSecretRound = useCallback(() => {
+    const secretLvl = getCharacterSecretLevel(selectedCharacter);
     soundEngine.unlock();
     soundEngine.playSelect();
-    soundEngine.setLevelMood(KURT_SECRET_LEVEL_ID);
+    soundEngine.startMusic(secretLvl);
     setPaused(false);
-    setSelectedCharacter('kurt');
-    setActiveLevel(KURT_SECRET_LEVEL_ID);
-    engineRef.current?.setCharacter('kurt');
-    engineRef.current?.startLevel(KURT_SECRET_LEVEL_ID);
+    setSecretUnlocked(true);
+    setActiveLevel(secretLvl);
+    setSelectedStartLevel(secretLvl);
+    saveProgress({ secretUnlocked: true, selectedLevel: secretLvl });
+    engineRef.current?.setCharacter(selectedCharacter);
+    engineRef.current?.startLevel(secretLvl);
     setScreen('playing');
-  }, []);
+  }, [selectedCharacter]);
+
+  const handleLaunchOtherCatSecretRound = useCallback(() => {
+    const nextCat: CharacterId =
+      completedLevel === MURKA_SECRET_LEVEL_ID
+        ? 'kurt'
+        : completedLevel === KURT_SECRET_LEVEL_ID
+          ? 'murka'
+          : selectedCharacter === 'murka'
+            ? 'kurt'
+            : 'murka';
+    const nextSecret = getCharacterSecretLevel(nextCat);
+    soundEngine.unlock();
+    soundEngine.playSelect();
+    soundEngine.startMusic(nextSecret);
+    setPaused(false);
+    setSelectedCharacter(nextCat);
+    setSelectedStartLevel(nextSecret);
+    setActiveLevel(nextSecret);
+    saveProgress({
+      selectedCharacter: nextCat,
+      secretUnlocked: true,
+      selectedLevel: nextSecret,
+    });
+    engineRef.current?.setCharacter(nextCat);
+    engineRef.current?.startLevel(nextSecret);
+    setScreen('playing');
+  }, [completedLevel, selectedCharacter]);
 
   const handleReplayFinalLevel = useCallback(() => {
     const finalLvl = TOTAL_LEVELS as LevelId;
@@ -341,10 +391,12 @@ export const App: React.FC = () => {
 
   const handleQuitToMenu = useCallback(() => {
     soundEngine.playSelect();
-    soundEngine.startMenuMusic();
+    soundEngine.enterSelectScreen();
     setPaused(false);
     engineRef.current?.setPaused(false);
-    engineRef.current?.setPreviewLevel(selectedStartLevel);
+    engineRef.current?.setPreviewLevel(
+      isSecretLevel(selectedStartLevel) ? 1 : selectedStartLevel,
+    );
     engineRef.current?.setScreen('select');
     setScreen('select');
   }, [selectedStartLevel]);
@@ -355,7 +407,7 @@ export const App: React.FC = () => {
 
   const handlePlayOtherCat = useCallback(() => {
     soundEngine.playSelect();
-    soundEngine.startMenuMusic();
+    soundEngine.enterSelectScreen();
     const nextCat: CharacterId = selectedCharacter === 'murka' ? 'kurt' : 'murka';
     setSelectedCharacter(nextCat);
     setSelectedStartLevel(1);
@@ -425,7 +477,7 @@ export const App: React.FC = () => {
 
       {assetsReady && screen === 'intro' && (
         <IntroScreen
-          onWakeAudio={handleWakeMenuAudio}
+          onWakeAudio={handleWakeIntroAudio}
           onProceedToSelect={handleProceedToSelect}
         />
       )}
@@ -435,6 +487,7 @@ export const App: React.FC = () => {
           selectedCharacter={selectedCharacter}
           selectedLevel={selectedStartLevel}
           maxUnlockedLevel={maxUnlockedLevel}
+          secretUnlocked={secretUnlocked}
           onSelectCharacter={handleSelectCharacter}
           onSelectLevel={handleSelectLevel}
           onPetCat={handlePetMenuCat}
@@ -459,10 +512,10 @@ export const App: React.FC = () => {
         <LevelTransitionModal
           completedLevel={completedLevel}
           character={selectedCharacter}
-          maxUnlockedLevel={maxUnlockedLevel}
           onContinue={handleContinueNextLevel}
           onReplayLevel={handleReplayCompletedLevel}
-          onPlayKurtSecret={handleLaunchKurtSecretRound}
+          onPlayOtherSecret={handleLaunchOtherCatSecretRound}
+          onQuitToMenu={handleQuitToMenu}
         />
       )}
 
@@ -471,8 +524,10 @@ export const App: React.FC = () => {
           stage={screen}
           character={selectedCharacter}
           onGiftOpened={handleGiftOpened}
+          onPlaySecretRound={handleLaunchCurrentCatSecretRound}
           onReplayFinalLevel={handleReplayFinalLevel}
           onPlayOtherCat={handlePlayOtherCat}
+          onQuitToMenu={handleQuitToMenu}
         />
       )}
     </div>

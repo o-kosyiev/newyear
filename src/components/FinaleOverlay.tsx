@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { ASSET_PATHS } from '../game/assets';
+import { CHARACTERS } from '../game/characters';
 import type { CharacterId, GameScreen } from '../game/types';
 
 interface FinaleOverlayProps {
   stage: Extract<GameScreen, 'gift-box' | 'gift-card'>;
   character: CharacterId;
   onGiftOpened: () => void;
+  onPlaySecretRound: () => void;
   onReplayFinalLevel: () => void;
   onPlayOtherCat: () => void;
+  onQuitToMenu: () => void;
 }
 
 const CONFETTI_COLORS = ['#ffd666', '#ff8c42', '#ff6b7a', '#59d999', '#fff0b8'];
@@ -17,8 +20,10 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
   stage,
   character,
   onGiftOpened,
+  onPlaySecretRound,
   onReplayFinalLevel,
   onPlayOtherCat,
+  onQuitToMenu,
 }) => {
   const [tapCount, setTapCount] = useState(0);
   const [shakeClass, setShakeClass] = useState('');
@@ -115,6 +120,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     character === 'murka' ? ASSET_PATHS['murka-happy'] : ASSET_PATHS['kurt-happy'];
   const buddyCatImg =
     character === 'murka' ? ASSET_PATHS['kurt-happy'] : ASSET_PATHS['murka-happy'];
+  const otherCatName = character === 'murka' ? CHARACTERS.kurt.name : CHARACTERS.murka.name;
 
   return (
     <div
@@ -137,7 +143,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
         ))}
       </div>
 
-      <div className="cozy-modal-card">
+      <div className="cozy-modal-card finale-card-compact">
         <div className="finale-cats-row">
           <img src={primaryCatImg} alt="" className="finale-cat-img" draggable={false} />
           <img src={buddyCatImg} alt="" className="finale-cat-img" draggable={false} />
@@ -155,12 +161,30 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
         </div>
 
         <div className="modal-actions-stack">
+          <button
+            type="button"
+            className={`primary-btn ${
+              character === 'murka' ? 'secret-mallorca-btn' : 'secret-bath-btn'
+            }`}
+            onClick={onPlaySecretRound}
+          >
+            {character === 'murka'
+              ? '🏝️ Таємний раунд Мурки: Майорка!'
+              : '🚿 Таємний раунд Курта: Ванна!'}
+          </button>
+
           <button type="button" className="secondary-btn" onClick={onPlayOtherCat}>
-            Зіграти ще раз за іншого котика 🐾
+            Зіграти за іншого котика ({otherCatName}) 🐾
           </button>
-          <button type="button" className="secondary-btn subtle" onClick={onReplayFinalLevel}>
-            Спробувати фінальний раунд ще раз 🔄
-          </button>
+
+          <div className="modal-subactions-row">
+            <button type="button" className="secondary-btn subtle" onClick={onReplayFinalLevel}>
+              🔄 Ще раз фінал
+            </button>
+            <button type="button" className="secondary-btn subtle" onClick={onQuitToMenu}>
+              🏠 У меню
+            </button>
+          </div>
         </div>
       </div>
     </div>

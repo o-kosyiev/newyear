@@ -1,8 +1,15 @@
 export type CharacterId = 'murka' | 'kurt';
 
-export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-export type LevelMode = 'runner' | 'catcher' | 'stealth' | 'shell' | 'doodle' | 'kurt-bath';
+export type LevelMode =
+  | 'runner'
+  | 'catcher'
+  | 'stealth'
+  | 'shell'
+  | 'doodle'
+  | 'kurt-bath'
+  | 'murka-mallorca';
 
 export type BiomeId =
   | 'apartment'
@@ -13,7 +20,8 @@ export type BiomeId =
   | 'stealth-bedroom'
   | 'tree-gifts-rug'
   | 'giant-tree-climb'
-  | 'kurt-bathroom';
+  | 'kurt-bathroom'
+  | 'mallorca-balcony';
 
 export type GameScreen =
   | 'intro'
@@ -158,6 +166,25 @@ export interface BathTarget {
   popProgress: number;
   tiltDir: 1 | -1;
   hitAngle: number;
+}
+
+export interface MallorcaSeagull {
+  id: number;
+  kind: 'seagull' | 'boss-seagull' | 'butterfly';
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  progress: number;
+  speed: number;
+  arcHeight: number;
+  wingPhase: number;
+  facing: 1 | -1;
+  state: 'approaching' | 'fleeing' | 'snatched';
+  vx: number;
+  vy: number;
 }
 
 export interface CatQuirkProp {

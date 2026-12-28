@@ -51,6 +51,11 @@ const MELODIES: Record<LevelId, number[]> = {
     587.33, 783.99, 987.77, 783.99, 1174.66, 0, 987.77, 783.99,
     659.25, 783.99, 1046.5, 783.99, 1318.5, 0, 1174.66, 987.77,
   ],
+  // 10: Sunny breezy Spanish/Mediterranean summer terrace melody for Murka on Mallorca!
+  10: [
+    659.25, 830.61, 987.77, 1318.5, 1174.66, 987.77, 830.61, 987.77,
+    739.99, 880.0, 1108.73, 1318.5, 1174.66, 987.77, 830.61, 659.25,
+  ],
 };
 
 const BASS_NOTES = [174.61, 146.83, 233.08, 196.0];
@@ -61,7 +66,7 @@ class CozySoundEngine {
   private masterGain: GainNode | null = null;
   private menuAudio: HTMLAudioElement | null = null;
   private menuFadeTimer: number | null = null;
-  private audioMode: 'menu' | 'level' = 'menu';
+  private audioMode: 'intro' | 'select' | 'level' = 'intro';
   private muted = false;
   private gameplayPaused = false;
   private unlocked = false;
@@ -79,9 +84,9 @@ class CozySoundEngine {
           this.pauseLoopOnly();
           this.menuAudio?.pause();
         } else if (!this.muted) {
-          if (this.audioMode === 'menu') {
+          if (this.audioMode === 'intro') {
             this.playMenuElement(true);
-          } else if (this.musicPlaying && !this.gameplayPaused) {
+          } else if (this.audioMode === 'level' && this.musicPlaying && !this.gameplayPaused) {
             this.resumeContextIfNeeded();
             this.startLoopTimer();
           }
@@ -92,9 +97,9 @@ class CozySoundEngine {
       window.addEventListener('pageshow', () => {
         if (!this.muted && !document.hidden) {
           this.resumeContextIfNeeded();
-          if (this.audioMode === 'menu') {
+          if (this.audioMode === 'intro') {
             this.playMenuElement(true);
-          } else if (this.musicPlaying && !this.gameplayPaused) {
+          } else if (this.audioMode === 'level' && this.musicPlaying && !this.gameplayPaused) {
             this.startLoopTimer();
           }
         }
@@ -158,7 +163,7 @@ class CozySoundEngine {
       }
       if (t >= 1) {
         this.clearMenuFade();
-        if (stopOnComplete && this.audioMode !== 'menu') {
+        if (stopOnComplete && this.audioMode !== 'intro') {
           audio.pause();
           audio.currentTime = 0;
         }
@@ -168,7 +173,7 @@ class CozySoundEngine {
 
   private playMenuElement(withFadeIn = false): void {
     const audio = this.ensureMenuAudio();
-    if (!audio || this.muted || this.audioMode !== 'menu') return;
+    if (!audio || this.muted || this.audioMode !== 'intro') return;
     this.clearMenuFade();
     audio.muted = false;
 
@@ -189,7 +194,7 @@ class CozySoundEngine {
       void audio
         .play()
         .then(() => {
-          if (withFadeIn && this.audioMode === 'menu' && !this.muted) {
+          if (withFadeIn && this.audioMode === 'intro' && !this.muted) {
             this.fadeMenuAudioTo(MENU_TARGET_VOL, CROSSFADE_MS, false);
           }
         })
@@ -284,9 +289,9 @@ class CozySoundEngine {
       this.clearMenuFade();
       this.pauseLoopOnly();
       this.menuAudio?.pause();
-    } else if (this.audioMode === 'menu') {
+    } else if (this.audioMode === 'intro') {
       this.playMenuElement(true);
-    } else if (this.musicPlaying && !this.gameplayPaused) {
+    } else if (this.audioMode === 'level' && this.musicPlaying && !this.gameplayPaused) {
       this.resumeContextIfNeeded();
       this.startLoopTimer();
     }
@@ -305,15 +310,27 @@ class CozySoundEngine {
   }
 
   /**
-   * Plays indian-jingle-bells.mp3 ONLY on Page 1 (Intro) and Page 2 (Character Select).
+   * Plays indian-jingle-bells.mp3 STRICTLY on Page 1 (Intro briefing screen).
    */
-  public startMenuMusic(): void {
-    const wasLevel = this.audioMode === 'level';
-    this.audioMode = 'menu';
+  public startIntroMusic(): void {
+    const wasOther = this.audioMode !== 'intro';
+    this.audioMode = 'intro';
     this.gameplayPaused = false;
     this.musicPlaying = false;
     this.pauseLoopOnly();
-    this.playMenuElement(wasLevel);
+    this.playMenuElement(wasOther);
+  }
+
+  /**
+   * Enters Page 2 (Character & Level Select): smoothly fades out indian-jingle-bells.mp3
+   * and stops gameplay music so only crisp UI chimes & cat purring play.
+   */
+  public enterSelectScreen(): void {
+    this.audioMode = 'select';
+    this.gameplayPaused = false;
+    this.musicPlaying = false;
+    this.pauseLoopOnly();
+    this.crossfadeOutMenuElement();
   }
 
   public setLevelMood(level: LevelId): void {
@@ -382,6 +399,7 @@ class CozySoundEngine {
       7: 275,
       8: 250,
       9: 240,
+      10: 235,
     };
     this.musicTimer = window.setInterval(() => {
       this.playMusicStep();
@@ -642,6 +660,42 @@ class CozySoundEngine {
       osc.start(t);
       osc.stop(t + 0.095);
     });
+  }
+
+  /**
+   * Funny synthesized seagull squawk ("Каа-ар!") when Murka shoos a seagull on Mallorca!
+   */
+  public playSeagullSquawk(): void {
+    this.resumeContextIfNeeded();
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.linearRampToValueAtTime(1260, now + 0.05);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.24);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1650, now);
+    filter.Q.setValueAtTime(3.2, now);
+
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.28);
+
+    this.playBellNote(1046.5, now + 0.04, 0.09, 0.22);
   }
 
   public playJump(isDouble: boolean): void {

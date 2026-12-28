@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ASSET_PATHS } from '../game/assets';
 import { CHARACTER_LIST } from '../game/characters';
-import { KURT_SECRET_LEVEL_ID, LEVEL_LIST, TOTAL_LEVELS } from '../game/levels';
+import {
+  getCharacterSecretLevel,
+  isSecretLevel,
+  LEVEL_LIST,
+  MURKA_SECRET_LEVEL_ID,
+  TOTAL_LEVELS,
+} from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
 
 interface StartScreenProps {
   selectedCharacter: CharacterId;
   selectedLevel: LevelId;
   maxUnlockedLevel: LevelId;
+  secretUnlocked: boolean;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectLevel: (lvl: LevelId) => void;
   onPetCat: () => void;
@@ -19,13 +26,13 @@ const MURKA_PET_LINES = [
   'Мур-мур-мур… Почухай ще за вушком! 💛',
   'Пухнастий хвіст задоволений! 🐾✨',
   'Мурка заряджена гризти ялинку! 🎄😹',
-  'Пуррр… Яка ніжна лапка! 💕',
+  'Мрію про круасан на Майорці! 🏝️💕',
 ];
 
 const KURT_PET_LINES = [
   'Пурр-мурр… Начальник задоволений! 💛',
   'Ще трохи — і піду скидати Лего! 🧱😸',
-  'Готовий перемогти лійку у ванні! 🚿🐾',
+  'Холодильник і ванна під контролем! 🚿🐾',
   'Мур-паркур активовано! ✨🐾',
 ];
 
@@ -39,6 +46,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   selectedCharacter,
   selectedLevel,
   maxUnlockedLevel,
+  secretUnlocked,
   onSelectCharacter,
   onSelectLevel,
   onPetCat,
@@ -71,7 +79,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     };
   }, []);
 
-  // Reset phrase neatly when switching cat
   useEffect(() => {
     setIsPurring(false);
     setPetPhraseIdx(0);
@@ -117,6 +124,23 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   const activePhrases = selectedCharacter === 'murka' ? MURKA_PET_LINES : KURT_PET_LINES;
   const currentSpeech = activePhrases[petPhraseIdx % activePhrases.length];
+
+  const charSecretLevel = getCharacterSecretLevel(selectedCharacter);
+  const isSecretSelected = isSecretLevel(selectedLevel);
+
+  const secretButtonLabel = !secretUnlocked
+    ? '🔒 Таємний бонус-раунд котика (після 8 рівня)'
+    : selectedCharacter === 'murka'
+      ? '🏝️ Таємний раунд Мурки: Літо на Майорці!'
+      : '🚿 Таємний раунд Курта: Битва з лійкою у ванні!';
+
+  const startCtaLabel = isSecretSelected
+    ? selectedLevel === MURKA_SECRET_LEVEL_ID
+      ? '🏝️ Почати таємний раунд Мурки!'
+      : '🚿 Почати таємний раунд Курта!'
+    : selectedLevel === 1
+      ? 'Почати місію 🐾'
+      : `Грати Рівень ${selectedLevel} із ${TOTAL_LEVELS} 🐾`;
 
   return (
     <div className="screen-overlay">
@@ -169,7 +193,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           })}
         </div>
 
-        {/* Bright foreground interactive petting stage (100% visible above backdrop!) */}
+        {/* Bright foreground interactive petting stage */}
         <div
           className={`menu-pet-stage ${isPurring ? 'purring' : ''}`}
           role="button"
@@ -254,25 +278,25 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               })}
             </div>
 
-            {selectedCharacter === 'kurt' && (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selectedLevel === KURT_SECRET_LEVEL_ID}
-                className={`kurt-secret-chip ${
-                  selectedLevel === KURT_SECRET_LEVEL_ID ? 'active' : ''
-                }`}
-                onClick={() => onSelectLevel(KURT_SECRET_LEVEL_ID)}
-              >
-                🚿 Таємний раунд Курта: Битва з лійкою у ванні!
-              </button>
-            )}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isSecretSelected}
+              aria-disabled={!secretUnlocked}
+              disabled={!secretUnlocked}
+              className={`kurt-secret-chip ${
+                selectedCharacter === 'murka' ? 'mallorca' : 'bath'
+              } ${isSecretSelected ? 'active' : ''} ${!secretUnlocked ? 'locked' : ''}`}
+              onClick={() => {
+                if (secretUnlocked) onSelectLevel(charSecretLevel);
+              }}
+            >
+              {secretButtonLabel}
+            </button>
           </div>
 
           <button type="button" className="primary-btn" onClick={onStartMission}>
-            {selectedLevel === KURT_SECRET_LEVEL_ID
-              ? 'У ванну на битву з лійкою! 🚿🐾'
-              : 'Почати місію 🐾'}
+            {startCtaLabel}
           </button>
         </footer>
       </div>

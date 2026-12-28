@@ -1,7 +1,7 @@
 import { soundEngine } from '../audio/soundEngine';
 import { getLoadedAssets, type AssetKey } from './assets';
 import { CHARACTERS } from './characters';
-import { getLevelZoneName, LEVELS, TOTAL_LEVELS } from './levels';
+import { getLevelZoneName, isSecretLevel, LEVELS, TOTAL_LEVELS } from './levels';
 import { CozyRoomRenderer } from './roomRenderer';
 import type {
   BathTarget,
@@ -17,6 +17,7 @@ import type {
   GameScreen,
   HudSnapshot,
   LevelId,
+  MallorcaSeagull,
   ObstacleEntity,
   ObstacleKind,
   OrnamentHazard,
@@ -44,7 +45,7 @@ const DOUBLE_JUMP_VY = -575;
 const PILLOW_SUPER_JUMP_VY = -845;
 const VACUUM_TOP_BOUNCE_VY = -660;
 
-const STEALTH_GOAL_DIST = 2450;
+const STEALTH_GOAL_DIST = 3450;
 const DOODLE_SUMMIT_Y = -4100;
 
 const MURKA_BUMP_REACTIONS = [
@@ -170,6 +171,14 @@ export class NightMissionEngine {
   private kurtSwatTimer = 0;
   private kurtSwatX = 0;
   private kurtSwatY = 0;
+
+  // Level 10 Murka's Secret Mallorca Round ("🏝️ Літо на Майорці: Оборона Сніданку") state
+  private mallorcaSeagulls: MallorcaSeagull[] = [];
+  private mallorcaSpawnTimer = 0.35;
+  private mallorcaWaveCount = 0;
+  private murkaLeapTimer = 0;
+  private murkaLeapTargetX = 0;
+  private murkaLeapTargetY = 0;
 
   // Level progress, combos, quests & powerups
   private collected = 0;
@@ -360,6 +369,8 @@ export class NightMissionEngine {
       this.initDoodleLevel();
     } else if (lvl.mode === 'kurt-bath') {
       this.initKurtBathLevel();
+    } else if (lvl.mode === 'murka-mallorca') {
+      this.initMurkaMallorcaLevel();
     } else {
       this.catX = Math.round(Math.min(106, this.width * 0.24));
       this.catY = this.floorY;
@@ -418,6 +429,8 @@ export class NightMissionEngine {
       this.handleShellTap(localX, localY);
     } else if (mode === 'kurt-bath') {
       this.handleKurtBathTap(localX, localY);
+    } else if (mode === 'murka-mallorca') {
+      this.handleMurkaMallorcaTap(localX, localY);
     } else if (mode === 'stealth') {
       if (this.hintVisibleTimer > 1.8) this.hintVisibleTimer = 1.8;
     } else {
@@ -483,6 +496,13 @@ export class NightMissionEngine {
           if (activeSpray) {
             this.swatBathTarget(activeSpray);
           }
+        } else if (mode === 'murka-mallorca') {
+          const closestGull = this.mallorcaSeagulls
+            .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
+            .sort((a, b) => b.progress - a.progress)[0];
+          if (closestGull) {
+            this.pounceOnSeagull(closestGull);
+          }
         }
       }
     } else if (
@@ -504,6 +524,14 @@ export class NightMissionEngine {
         if (target) {
           this.swatBathTarget(target);
         }
+      } else if (mode === 'murka-mallorca') {
+        const approaching = this.mallorcaSeagulls.filter(
+          (g) => g.state === 'approaching' && g.kind !== 'butterfly',
+        );
+        const pick = approaching[idx] || approaching[0];
+        if (pick) {
+          this.pounceOnSeagull(pick);
+        }
       }
     }
   }
@@ -522,6 +550,7 @@ export class NightMissionEngine {
     this.doodleBranches.length = 0;
     this.shellBoxes.length = 0;
     this.bathTargets.length = 0;
+    this.mallorcaSeagulls.length = 0;
     this.particles.length = 0;
     this.floatingTexts.length = 0;
   }
@@ -593,6 +622,8 @@ export class NightMissionEngine {
       this.updateDoodleMode(dt);
     } else if (mode === 'kurt-bath') {
       this.updateKurtBathMode(dt);
+    } else if (mode === 'murka-mallorca') {
+      this.updateMurkaMallorcaMode(dt);
     } else {
       this.updateRunnerMode(dt);
     }
@@ -2013,11 +2044,17 @@ export class NightMissionEngine {
       this.ornaments.length = 0;
       this.fallingItems = this.fallingItems.filter((f) => f.kind !== 'ornament-hazard');
 
-      if (this.levelId !== TOTAL_LEVELS) {
+      if (!isSecretLevel(this.levelId) && this.levelId === TOTAL_LEVELS) {
+        // Level 8 transitions directly into the Christmas Tree jump cutscene
+      } else {
         soundEngine.playLevelClear();
         const fxY = lvl.mode === 'doodle' ? this.catY - 45 : this.floorY - 120;
         const clearMsg =
-          lvl.mode === 'kurt-bath' ? 'Лійку переможено! 🚿🏆' : 'Рівень пройдено! 🎉';
+          lvl.mode === 'kurt-bath'
+            ? 'Лійку переможено! 🚿🏆'
+            : lvl.mode === 'murka-mallorca'
+              ? 'Сніданок на Майорці врятовано! 🏝️🏆'
+              : 'Рівень пройдено! 🎉';
         this.addFloatingText(this.width * 0.5, fxY, clearMsg, '#8bf0be');
       }
     }
@@ -2772,6 +2809,13 @@ export class NightMissionEngine {
       return;
     }
 
+    if (this.screen === 'playing' && mode === 'murka-mallorca') {
+      this.renderMurkaMallorcaScene(ctx);
+      this.renderParticlesAndTexts(ctx);
+      ctx.restore();
+      return;
+    }
+
     // Standard Runner / Catcher / Select / Finale rendering
     this.renderBuddyCameos(ctx);
     if (this.screen === 'playing' && mode === 'catcher') {
@@ -2876,41 +2920,72 @@ export class NightMissionEngine {
     }
     ctx.restore();
 
-    // Goal Christmas tree peeking in on the right as cat gets close (> 78%)
-    if (this.stealthDistance > STEALTH_GOAL_DIST * 0.72) {
-      const rem = STEALTH_GOAL_DIST - this.stealthDistance;
-      const tx = this.catX + rem * 0.92;
-      const treeImg = assets['prop-tree'];
-      if (treeImg && tx < this.width + 120) {
-        ctx.drawImage(treeImg, tx - 85, this.floorY - 210, 170, 215);
-      }
+    // Goal Christmas tree enters smoothly pixel-by-pixel from outside the right screen edge (driven by smoothed scrollX!)
+    const tx = this.catX + 76 + (STEALTH_GOAL_DIST - this.scrollX);
+    const treeImg = assets['prop-tree'];
+    if (treeImg && tx - 92 < this.width) {
+      ctx.drawImage(treeImg, tx - 85, this.floorY - 210, 170, 215);
     }
 
-    // Buddy Cat Cameo perched cozily right on Viktoriia's plush emerald armchair armrest!
+    // Buddy Cat Cameo snuggled cozily right on Viktoriia's plaid-blanketed lap — sleeps & wakes IN SYNC with Viktoriia!
     const buddyId: CharacterId = this.character === 'murka' ? 'kurt' : 'murka';
-    const buddyImg = assets[`${buddyId}-innocent`];
-    const armX = vikX + 57;
-    const armY = vikFloorY - 93;
+    const buddySleepImg = assets[`${buddyId}-sleep`];
+    const buddyAwakeImg = assets[`${buddyId}-innocent`];
+    const lapX = vikX + 6;
+    const lapBaseY = vikFloorY - 48;
+
     ctx.save();
-    // Soft contact shadow directly on the green armchair armrest
-    ctx.fillStyle = 'rgba(8, 16, 14, 0.36)';
+    // Soft warm contact shadow on Viktoriia's plaid blanket
+    ctx.fillStyle = 'rgba(14, 8, 12, 0.32)';
     ctx.beginPath();
-    ctx.ellipse(armX, armY - 3, 18, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      lapX,
+      lapBaseY - 2,
+      this.stealthState === 'sleeping' ? 28 : 20,
+      5.5,
+      0,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
-    if (buddyImg) {
-      ctx.drawImage(buddyImg, armX - 25, armY - 54, 50, 56);
-    }
-    if (this.stealthState === 'stirring') {
+
+    if (this.stealthState === 'sleeping') {
+      // Dedicated curled-up sleeping cat sprite with gentle natural breathing!
+      const breath = Math.sin(this.elapsed * 2.4) * 0.022;
+      ctx.save();
+      ctx.translate(lapX, lapBaseY);
+      ctx.scale(1 - breath * 0.5, 1 + breath);
+      if (buddySleepImg) {
+        ctx.drawImage(buddySleepImg, -34, -39, 68, 39);
+      } else if (buddyAwakeImg) {
+        ctx.drawImage(buddyAwakeImg, -26, -58, 52, 58);
+      }
+      ctx.restore();
+
+      const zBob = Math.sin(this.elapsed * 3.2 + 1.1) * 3;
+      ctx.fillStyle = 'rgba(168, 240, 198, 0.9)';
+      ctx.font = '800 10.5px Nunito, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('zZz', lapX + 26, lapBaseY - 36 + zBob);
+    } else if (this.stealthState === 'stirring') {
+      // Wakes up on Viktoriia's lap as she stirs!
+      ctx.save();
+      ctx.translate(lapX + 1, lapBaseY + 1);
+      ctx.scale(0.98, 1.03);
+      if (buddyAwakeImg) {
+        ctx.drawImage(buddyAwakeImg, -26, -59, 52, 59);
+      }
+      ctx.restore();
+
       ctx.fillStyle = '#ffe59e';
       ctx.font = '800 11px Nunito, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Тссс! 🤫', armX + 4, armY - 58);
-    } else if (this.stealthState === 'looking') {
-      ctx.strokeStyle = 'rgba(255, 228, 118, 0.9)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(armX, armY - 56, 11.5, 3.3, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.fillText('Мяу?! 🤫', lapX + 26, lapBaseY - 46);
+    } else {
+      // Wide awake sitting upright on Viktoriia's lap watching closely!
+      if (buddyAwakeImg) {
+        ctx.drawImage(buddyAwakeImg, lapX - 26, lapBaseY - 60, 54, 61);
+      }
     }
     ctx.restore();
 
@@ -4265,6 +4340,518 @@ export class NightMissionEngine {
       ctx.stroke();
       ctx.restore();
     }
+
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // LEVEL 10: MURKA'S SECRET MALLORCA ROUND ("🏝️ Літо на Майорці: Оборона Сніданку")
+  // ============================================================================
+  private getMallorcaPlatePos(): { x: number; y: number } {
+    return {
+      x: Math.round(this.width * 0.56),
+      y: Math.round(this.floorY - 46),
+    };
+  }
+
+  private getMurkaBalconyHomePos(): { x: number; y: number } {
+    const plate = this.getMallorcaPlatePos();
+    return {
+      x: Math.max(66, plate.x - 92),
+      y: Math.round(this.floorY - 12),
+    };
+  }
+
+  private initMurkaMallorcaLevel(): void {
+    this.character = 'murka';
+    this.mallorcaSeagulls.length = 0;
+    this.mallorcaSpawnTimer = 0.3;
+    this.mallorcaWaveCount = 0;
+    this.murkaLeapTimer = 0;
+    const home = this.getMurkaBalconyHomePos();
+    this.catX = home.x;
+    this.catY = home.y;
+    this.catFacing = 1;
+  }
+
+  private spawnMallorcaEntity(): void {
+    this.mallorcaWaveCount += 1;
+    const plate = this.getMallorcaPlatePos();
+
+    const activeGulls = this.mallorcaSeagulls.filter(
+      (g) => g.state === 'approaching' && g.kind !== 'butterfly',
+    ).length;
+
+    let kind: MallorcaSeagull['kind'] = 'seagull';
+    if (activeGulls >= 1 && Math.random() < 0.24) {
+      kind = 'butterfly';
+    } else if (this.mallorcaWaveCount % 5 === 0) {
+      kind = 'boss-seagull';
+    }
+
+    // Swoop in from sunny Mediterranean sky: left sky, upper sea, or right palm side!
+    const lane = Math.floor(Math.random() * 3);
+    let startX = -38;
+    let startY = 110 + Math.random() * (this.floorY * 0.34);
+    if (lane === 1) {
+      startX = 45 + Math.random() * (this.width - 90);
+      startY = 74;
+    } else if (lane === 2) {
+      startX = this.width + 38;
+      startY = 115 + Math.random() * (this.floorY * 0.34);
+    }
+
+    const targetX =
+      kind === 'butterfly'
+        ? startX < this.width * 0.5
+          ? this.width + 40
+          : -40
+        : plate.x + (Math.random() - 0.5) * 26;
+    const targetY =
+      kind === 'butterfly' ? 140 + Math.random() * 140 : plate.y - 16;
+
+    const baseSpeed =
+      kind === 'boss-seagull'
+        ? 0.48 + Math.min(0.14, this.collected * 0.01)
+        : kind === 'butterfly'
+          ? 0.32
+          : 0.39 + Math.min(0.14, this.collected * 0.01);
+
+    this.mallorcaSeagulls.push({
+      id: this.nextEntityId++,
+      kind,
+      x: startX,
+      y: startY,
+      startX,
+      startY,
+      targetX,
+      targetY,
+      progress: 0,
+      speed: baseSpeed,
+      arcHeight: kind === 'boss-seagull' ? 54 : 34 + Math.random() * 24,
+      wingPhase: Math.random() * Math.PI * 2,
+      facing: targetX >= startX ? 1 : -1,
+      state: 'approaching',
+      vx: 0,
+      vy: 0,
+    });
+  }
+
+  private updateMurkaMallorcaMode(dt: number): void {
+    if (this.levelEnding) {
+      this.advanceLevelEnding(dt);
+      return;
+    }
+
+    const home = this.getMurkaBalconyHomePos();
+
+    if (this.murkaLeapTimer > 0) {
+      this.murkaLeapTimer = Math.max(0, this.murkaLeapTimer - dt);
+      // Fast acrobatic parabolic pounce from balcony chair to the seagull and back!
+      const t = 1 - this.murkaLeapTimer / 0.38;
+      const arc = Math.sin(t * Math.PI);
+      this.catX = home.x + (this.murkaLeapTargetX - home.x) * arc;
+      this.catY = home.y + (this.murkaLeapTargetY - home.y) * arc - arc * 26;
+    } else {
+      this.catX += (home.x - this.catX) * Math.min(1, dt * 14);
+      this.catY += (home.y - this.catY) * Math.min(1, dt * 14);
+    }
+
+    this.mallorcaSpawnTimer -= dt;
+    if (this.mallorcaSpawnTimer <= 0) {
+      const maxApproaching = this.collected >= 6 ? 2 : 1;
+      const currentApproaching = this.mallorcaSeagulls.filter(
+        (g) => g.state === 'approaching' && g.kind !== 'butterfly',
+      ).length;
+      if (currentApproaching < maxApproaching) {
+        this.spawnMallorcaEntity();
+      }
+      this.mallorcaSpawnTimer = this.collected >= 8 ? 0.62 : 0.85;
+    }
+
+    for (const g of this.mallorcaSeagulls) {
+      g.wingPhase += dt * (g.state === 'fleeing' ? 22 : 11);
+
+      if (g.state === 'approaching') {
+        g.progress += g.speed * dt;
+        const p = Math.min(1, g.progress);
+        const zig =
+          g.kind === 'boss-seagull' ? Math.sin(p * Math.PI * 3) * 24 : 0;
+        g.x = g.startX + (g.targetX - g.startX) * p + zig;
+        g.y =
+          g.startY +
+          (g.targetY - g.startY) * p -
+          Math.sin(p * Math.PI) * g.arcHeight;
+        g.facing = g.targetX >= g.x ? 1 : -1;
+
+        if (g.progress >= 1) {
+          if (g.kind === 'butterfly') {
+            g.state = 'fleeing';
+            g.vx = g.facing * 180;
+            g.vy = -80;
+          } else {
+            // Seagull reached the breakfast plate! Steals 1 crumb (zero stress, never Game Over!)
+            g.state = 'snatched';
+            g.vx = g.x < this.width * 0.5 ? -260 : 260;
+            g.vy = -210;
+            g.facing = g.vx >= 0 ? 1 : -1;
+            this.collected = Math.max(0, this.collected - 1);
+            this.screenBounceY = 5;
+            soundEngine.playBump();
+            this.spawnSparkles(g.x, g.y, '#ffb6c1', 12);
+            this.addFloatingText(
+              g.x,
+              g.y - 24,
+              'Кар-р! Поцупила крихту! -1 🐦😹',
+              '#ff9aa8',
+            );
+            this.pushHud(true);
+          }
+        }
+      } else {
+        g.x += g.vx * dt;
+        g.y += g.vy * dt;
+        g.vy -= 140 * dt;
+      }
+    }
+
+    // Orient Murka toward the closest approaching seagull when perched
+    if (this.murkaLeapTimer <= 0) {
+      const threat = this.mallorcaSeagulls
+        .filter((g) => g.state === 'approaching' && g.kind !== 'butterfly')
+        .sort((a, b) => b.progress - a.progress)[0];
+      if (threat) {
+        this.catFacing = threat.x >= this.catX ? 1 : -1;
+      } else {
+        this.catFacing = 1;
+      }
+    }
+
+    compactInPlace(
+      this.mallorcaSeagulls,
+      (g) =>
+        g.x > -90 &&
+        g.x < this.width + 90 &&
+        g.y > -90 &&
+        g.y < this.height + 90,
+    );
+  }
+
+  private handleMurkaMallorcaTap(localX: number, localY: number): void {
+    let best: MallorcaSeagull | null = null;
+    let bestDist = 84;
+
+    for (const g of this.mallorcaSeagulls) {
+      if (g.state !== 'approaching') continue;
+      const d = Math.hypot(localX - g.x, localY - g.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = g;
+      }
+    }
+
+    if (best) {
+      this.pounceOnSeagull(best);
+    } else {
+      // Playful empty-air hop if tapping open sky!
+      this.catFacing = localX >= this.catX ? 1 : -1;
+      this.murkaLeapTimer = 0.24;
+      this.murkaLeapTargetX =
+        this.catX + Math.sign(localX - this.catX) * Math.min(70, Math.abs(localX - this.catX));
+      this.murkaLeapTargetY = Math.max(120, Math.min(this.floorY - 50, localY));
+      soundEngine.playJump(false);
+    }
+  }
+
+  private pounceOnSeagull(g: MallorcaSeagull): void {
+    this.catFacing = g.x >= this.catX ? 1 : -1;
+    this.murkaLeapTimer = 0.38;
+    this.murkaLeapTargetX = g.x;
+    this.murkaLeapTargetY = g.y + 18;
+
+    if (g.kind === 'butterfly') {
+      g.state = 'fleeing';
+      g.vx = g.x < this.width * 0.5 ? -210 : 210;
+      g.vy = -160;
+      soundEngine.playSelect();
+      this.spawnSparkles(g.x, g.y, '#ffe680', 12);
+      this.addFloatingText(g.x, g.y - 22, 'Ой, це літній метелик! 🦋😸', '#fff2b2');
+      return;
+    }
+
+    g.state = 'fleeing';
+    g.vx = g.x < this.width * 0.5 ? -320 : 320;
+    g.vy = -240;
+    g.facing = g.vx >= 0 ? 1 : -1;
+
+    this.screenBounceY = -5;
+    soundEngine.playJump(true);
+    soundEngine.playSeagullSquawk();
+
+    // Puff of white seagull feathers & sunny gold sparkles!
+    this.spawnSparkles(g.x, g.y, '#ffffff', 16);
+    this.spawnSparkles(g.x, g.y, '#ffd166', 12);
+
+    if (g.kind === 'boss-seagull') {
+      this.addProgress(
+        2,
+        g.x,
+        g.y - 28,
+        'Мега-чайка в окулярах тікає! 😎🐾 +2',
+      );
+    } else {
+      const cheers = [
+        'Киш, чайко! Це наш круасан! 🥐🐾 +1',
+        'Мої креветки! Геть на пляж! 🍤😹 +1',
+        'Пухнаста охорона Майорки! 🏝️🐾 +1',
+        'Не чіпай тарілку! Мяу-стрибок! ☀️✨ +1',
+      ];
+      const msg = cheers[this.collected % cheers.length];
+      this.addProgress(1, g.x, g.y - 26, msg);
+    }
+  }
+
+  private renderMurkaMallorcaScene(ctx: CanvasRenderingContext2D): void {
+    const assets = getLoadedAssets();
+    const plate = this.getMallorcaPlatePos();
+    const home = this.getMurkaBalconyHomePos();
+    const tableTopY = plate.y + 8;
+
+    ctx.save();
+
+    // 1. Cozy Mediterranean rattan balcony chair where Murka guards breakfast
+    ctx.fillStyle = '#8d5634';
+    ctx.beginPath();
+    ctx.roundRect(home.x - 34, home.y - 52, 12, 62, 5);
+    ctx.roundRect(home.x - 34, home.y - 6, 66, 12, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9c4';
+    ctx.beginPath();
+    ctx.roundRect(home.x - 26, home.y - 11, 56, 8, 4);
+    ctx.fill();
+
+    // 2. Hotel Restaurant Bistro Table with draped white linen tablecloth
+    ctx.fillStyle = 'rgba(62, 24, 12, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(plate.x, this.floorY + 26, 76, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wrought-iron table pedestal
+    ctx.fillStyle = '#3b2f2f';
+    ctx.fillRect(plate.x - 6, tableTopY + 14, 12, this.floorY + 24 - tableTopY);
+    ctx.beginPath();
+    ctx.ellipse(plate.x, this.floorY + 24, 34, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp white restaurant tablecloth
+    const clothGrad = ctx.createLinearGradient(0, tableTopY - 8, 0, tableTopY + 42);
+    clothGrad.addColorStop(0, '#ffffff');
+    clothGrad.addColorStop(1, '#e8eef5');
+    ctx.fillStyle = clothGrad;
+    ctx.beginPath();
+    ctx.moveTo(plate.x - 84, tableTopY + 4);
+    ctx.quadraticCurveTo(plate.x, tableTopY - 12, plate.x + 84, tableTopY + 4);
+    ctx.lineTo(plate.x + 76, tableTopY + 34);
+    ctx.quadraticCurveTo(plate.x, tableTopY + 46, plate.x - 76, tableTopY + 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#cbd6e2';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 3. Porcelain Breakfast Plate with Croissant, Mediterranean Prawns & Fish + Orange Juice!
+    ctx.fillStyle = '#fffdf9';
+    ctx.strokeStyle = '#e0b458';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(plate.x - 10, plate.y, 46, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden flaky croissant on plate
+    ctx.fillStyle = '#e69838';
+    ctx.beginPath();
+    ctx.arc(plate.x - 24, plate.y - 4, 13, Math.PI * 1.1, Math.PI * 1.95);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#e69838';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Grilled fish treat sprite & juicy prawns on the plate!
+    const treatImg = assets['item-treat'];
+    if (treatImg) {
+      ctx.drawImage(treatImg, plate.x - 14, plate.y - 22, 34, 26);
+    }
+    ctx.strokeStyle = '#ff7b6b';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(plate.x + 12, plate.y - 4, 7, 0, Math.PI * 1.4);
+    ctx.stroke();
+
+    // Chilled glass of Mallorcan orange juice with orange slice & straw
+    const glassX = plate.x + 54;
+    const glassY = plate.y - 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.fillRect(glassX - 9, glassY - 24, 18, 26);
+    ctx.fillStyle = '#ffa62b';
+    ctx.fillRect(glassX - 7, glassY - 19, 14, 19);
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(glassX + 2, glassY - 18);
+    ctx.lineTo(glassX + 9, glassY - 34);
+    ctx.stroke();
+
+    // 4. Swooping Mallorca Seagulls (& occasional summer butterfly)!
+    for (const g of this.mallorcaSeagulls) {
+      this.drawMallorcaFlyer(ctx, g);
+    }
+
+    // 5. MURKA leaping mid-air to shoo seagulls OR guarding the table!
+    const isLeaping = this.murkaLeapTimer > 0;
+    const murkaImg =
+      assets[isLeaping ? 'murka-jump' : 'murka-happy'] || assets['murka-innocent'];
+
+    ctx.save();
+    if (!isLeaping) {
+      ctx.fillStyle = 'rgba(60, 28, 14, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(this.catX, this.catY + 2, 26, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.translate(this.catX, this.catY);
+    ctx.scale(this.catFacing, 1);
+    if (isLeaping) {
+      if (murkaImg) ctx.drawImage(murkaImg, -54, -76, 108, 86);
+    } else {
+      const bob = Math.sin(this.elapsed * 4.5) * 2;
+      if (murkaImg) ctx.drawImage(murkaImg, -46, -88 + bob, 92, 92);
+    }
+    ctx.restore();
+
+    // Sunny paw-swat swoosh arc when Murka intercepts a seagull!
+    if (isLeaping && this.murkaLeapTimer > 0.16) {
+      ctx.save();
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(this.murkaLeapTargetX, this.murkaLeapTargetY - 12, 26, -0.9, 1.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawMallorcaFlyer(ctx: CanvasRenderingContext2D, g: MallorcaSeagull): void {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+
+    if (g.kind === 'butterfly') {
+      const flap = 0.45 + Math.abs(Math.sin(g.wingPhase * 1.4)) * 0.65;
+      ctx.scale(g.facing, 1);
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.ellipse(-6, -4, 10 * flap, 13, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(5, -2, 8 * flap, 11, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff8c42';
+      ctx.beginPath();
+      ctx.arc(-6, -5, 3.5 * flap, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Glowing tap indicator ring around approaching seagulls!
+    if (g.state === 'approaching') {
+      const ringR = (g.kind === 'boss-seagull' ? 38 : 33) + Math.sin(this.elapsed * 9) * 3;
+      ctx.strokeStyle =
+        g.kind === 'boss-seagull'
+          ? 'rgba(255, 136, 76, 0.88)'
+          : 'rgba(255, 236, 138, 0.82)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.scale(g.facing, 1);
+    if (g.state === 'fleeing') {
+      ctx.rotate(-0.35);
+    }
+
+    const wingY = Math.sin(g.wingPhase) * 18;
+
+    // Back grey-tipped seagull wing
+    ctx.strokeStyle = '#7e93a8';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -4);
+    ctx.quadraticCurveTo(-16, -18 - wingY * 0.7, -30, -8 - wingY);
+    ctx.stroke();
+
+    // Plump white seagull body & tail
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#cfdbe6';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(-2, 2, 20, 11, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Grey saddle feather patch
+    ctx.fillStyle = '#90a4b8';
+    ctx.beginPath();
+    ctx.ellipse(-4, -2, 13, 6, -0.1, 0, Math.PI);
+    ctx.fill();
+
+    // Seagull head
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(16, -5, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hooked yellow-orange seagull beak
+    ctx.fillStyle = '#ff9f1c';
+    ctx.beginPath();
+    ctx.moveTo(24, -7);
+    ctx.lineTo(36, -3);
+    ctx.lineTo(24, -1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cheeky eye OR cool summer sunglasses on Boss Seagull!
+    if (g.kind === 'boss-seagull') {
+      ctx.fillStyle = '#141824';
+      ctx.fillRect(14, -9, 11, 5.5);
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(14, -9, 11, 5.5);
+    } else {
+      ctx.fillStyle = '#1a1e2e';
+      ctx.beginPath();
+      ctx.arc(19, -6.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Front flapping white-and-slate wing
+    ctx.strokeStyle = '#f8fbff';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-10, -14 + wingY * 0.8, -24, -4 + wingY);
+    ctx.stroke();
+    ctx.strokeStyle = '#3d4f63';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-20, -5 + wingY * 0.9);
+    ctx.lineTo(-27, -2 + wingY);
+    ctx.stroke();
 
     ctx.restore();
   }
