@@ -6,6 +6,9 @@ const STORAGE_KEY = 'nichna_misiya_2027_progress_v2';
 export interface PersistedProgress {
   maxUnlockedLevel: LevelId;
   secretUnlocked: boolean;
+  mainCampaignCleared: boolean;
+  murkaSecretCleared: boolean;
+  kurtSecretCleared: boolean;
   selectedCharacter: CharacterId;
   selectedLevel: LevelId;
   muted: boolean;
@@ -14,6 +17,9 @@ export interface PersistedProgress {
 const DEFAULT_PROGRESS: PersistedProgress = {
   maxUnlockedLevel: 1,
   secretUnlocked: false,
+  mainCampaignCleared: false,
+  murkaSecretCleared: false,
+  kurtSecretCleared: false,
   selectedCharacter: 'murka',
   selectedLevel: 1,
   muted: false,
@@ -73,6 +79,9 @@ function readRawStored(): PersistedProgress {
     const parsed = JSON.parse(raw) as Partial<PersistedProgress>;
     const maxUnlockedLevel = clampMainLevel(parsed.maxUnlockedLevel, TOTAL_LEVELS as LevelId);
     const secretUnlocked = Boolean(parsed.secretUnlocked);
+    const mainCampaignCleared = Boolean(parsed.mainCampaignCleared || parsed.secretUnlocked);
+    const murkaSecretCleared = Boolean(parsed.murkaSecretCleared);
+    const kurtSecretCleared = Boolean(parsed.kurtSecretCleared);
     const selectedCharacter: CharacterId =
       parsed.selectedCharacter === 'kurt' ? 'kurt' : 'murka';
     const selectedLevel = clampSelectedLevel(
@@ -85,6 +94,9 @@ function readRawStored(): PersistedProgress {
     return {
       maxUnlockedLevel,
       secretUnlocked,
+      mainCampaignCleared,
+      murkaSecretCleared,
+      kurtSecretCleared,
       selectedCharacter,
       selectedLevel,
       muted,
@@ -121,6 +133,21 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
       ? currentStored.secretUnlocked || patch.secretUnlocked
       : currentStored.secretUnlocked;
 
+  const nextMainCleared =
+    patch.mainCampaignCleared !== undefined
+      ? currentStored.mainCampaignCleared || patch.mainCampaignCleared
+      : currentStored.mainCampaignCleared;
+
+  const nextMurkaSecretCleared =
+    patch.murkaSecretCleared !== undefined
+      ? currentStored.murkaSecretCleared || patch.murkaSecretCleared
+      : currentStored.murkaSecretCleared;
+
+  const nextKurtSecretCleared =
+    patch.kurtSecretCleared !== undefined
+      ? currentStored.kurtSecretCleared || patch.kurtSecretCleared
+      : currentStored.kurtSecretCleared;
+
   const forceUnlock = hasUrlUnlockOverride();
   const effectiveMax = forceUnlock ? (TOTAL_LEVELS as LevelId) : nextMaxUnlocked;
   const effectiveSecret = forceUnlock ? true : nextSecretUnlocked;
@@ -145,6 +172,9 @@ export function saveProgress(patch: Partial<PersistedProgress>): PersistedProgre
   const toStore: PersistedProgress = {
     maxUnlockedLevel: nextMaxUnlocked,
     secretUnlocked: nextSecretUnlocked,
+    mainCampaignCleared: nextMainCleared,
+    murkaSecretCleared: nextMurkaSecretCleared,
+    kurtSecretCleared: nextKurtSecretCleared,
     selectedCharacter: nextSelectedChar,
     selectedLevel: clampSelectedLevel(
       nextSelectedLevel,

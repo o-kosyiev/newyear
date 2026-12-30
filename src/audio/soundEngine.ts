@@ -4,6 +4,12 @@ type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext;
 };
 
+type AudioSessionNavigator = Navigator & {
+  audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
+};
+
 const MENU_TARGET_VOL = 0.62;
 const LEVEL_MASTER_GAIN = 0.85;
 const CROSSFADE_MS = 350;
@@ -276,7 +282,24 @@ class CozySoundEngine {
     return this.ctx;
   }
 
+  /**
+   * Configures iOS 17+/26 Safari `navigator.audioSession` to `'playback'` when unmuted
+   * so Web Audio API & <audio> play even when the iPhone hardware Ring/Silent switch is on Silent.
+   */
+  private syncIosAudioSession(): void {
+    if (typeof navigator === 'undefined') return;
+    try {
+      const nav = navigator as AudioSessionNavigator;
+      if (nav.audioSession) {
+        nav.audioSession.type = this.muted ? 'ambient' : 'playback';
+      }
+    } catch {
+      // Ignore on browsers without W3C AudioSession support
+    }
+  }
+
   public unlock(): void {
+    this.syncIosAudioSession();
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -312,6 +335,7 @@ class CozySoundEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    this.syncIosAudioSession();
     const audio = this.ensureMenuAudio();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
@@ -330,6 +354,7 @@ class CozySoundEngine {
   public toggleMute(): boolean {
     this.unlock();
     this.muted = !this.muted;
+    this.syncIosAudioSession();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -366,6 +391,7 @@ class CozySoundEngine {
    * Plays indian-jingle-bells.mp3 STRICTLY on Page 1 (Intro briefing screen).
    */
   public startIntroMusic(): void {
+    this.syncIosAudioSession();
     const wasOther = this.audioMode !== 'intro';
     this.audioMode = 'intro';
     this.gameplayPaused = false;

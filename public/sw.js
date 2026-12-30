@@ -1,10 +1,13 @@
-const CACHE_NAME = 'nichna-misiya-2027-v1';
+const CACHE_NAME = 'nichna-misiya-2027-v2';
 const CORE_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_SHELL)).catch(() => undefined),
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_SHELL))
+      .catch(() => undefined),
   );
 });
 
@@ -23,6 +26,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
+  // Partial 206 Range requests (e.g. Safari MP3 streaming) bypass Cache API safely
+  if (req.headers.has('range')) return;
+
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
@@ -32,7 +38,10 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => undefined);
+          caches
+            .open(CACHE_NAME)
+            .then((c) => c.put(req, clone))
+            .catch(() => undefined);
           return res;
         })
         .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html'))),
@@ -40,17 +49,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Sprites, audio, and compiled bundles: Cache-first (excluding partial 206 range responses)
+  // Static sprites, icons, manifest, and bundles: Stale-While-Revalidate
+  // Serves cached response instantly (0ms) while refreshing updated sprites in the background.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => undefined);
-        }
-        return res;
-      });
-    }),
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req).then((cached) => {
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200 && res.type === 'basic') {
+              cache.put(req, res.clone()).catch(() => undefined);
+            }
+            return res;
+          })
+          .catch(() => cached);
+
+        return cached || networkFetch;
+      }),
+    ),
   );
 });

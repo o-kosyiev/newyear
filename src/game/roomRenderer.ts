@@ -14,12 +14,14 @@ interface FireworkSpark {
   x: number;
   y: number;
   color: string;
+  secondaryColor: string;
+  scale: number;
   born: number;
   duration: number;
 }
 
 const GARLAND_COLORS = ['#ffd97d', '#ff9b54', '#ff6b7a', '#6eeb9d', '#ffe8a3'];
-const FIREWORK_COLORS = ['#ffd966', '#ff7b89', '#7bf1a8', '#ffb347'];
+const FIREWORK_COLORS = ['#ffd966', '#ff7b89', '#7bf1a8', '#7ce8ff', '#ffb347', '#f79eff'];
 
 export class CozyRoomRenderer {
   private snowflakes: Snowflake[] = [];
@@ -39,7 +41,12 @@ export class CozyRoomRenderer {
     }
   }
 
-  public update(dt: number, time: number, levelId: LevelId): void {
+  public update(
+    dt: number,
+    time: number,
+    levelId: LevelId,
+    isFinaleCelebration = false,
+  ): void {
     for (const f of this.snowflakes) {
       f.y += f.speedY * dt;
       f.x += Math.sin(time * 1.1 + f.phase) * f.drift * dt;
@@ -51,18 +58,35 @@ export class CozyRoomRenderer {
       if (f.x > 1.04) f.x = -0.04;
     }
 
-    if (LEVELS[levelId].hasFireworks) {
+    if (LEVELS[levelId].hasFireworks || isFinaleCelebration) {
       if (time >= this.nextFireworkTime) {
-        this.fireworks.push({
-          x: 0.15 + Math.random() * 0.7,
-          y: 0.16 + Math.random() * 0.26,
-          color: FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)],
-          born: time,
-          duration: 1.45,
-        });
-        this.nextFireworkTime = time + 1.2 + Math.random() * 1.3;
+        const burstCount = isFinaleCelebration && Math.random() < 0.45 ? 2 : 1;
+        for (let b = 0; b < burstCount; b++) {
+          const c1 = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+          const c2 = FIREWORK_COLORS[(FIREWORK_COLORS.indexOf(c1) + 2) % FIREWORK_COLORS.length];
+          this.fireworks.push({
+            x: 0.16 + Math.random() * 0.68,
+            y: 0.18 + Math.random() * 0.34,
+            color: c1,
+            secondaryColor: c2,
+            scale: isFinaleCelebration ? 1.05 + Math.random() * 0.3 : 0.88 + Math.random() * 0.22,
+            born: time + b * 0.14,
+            duration: isFinaleCelebration ? 1.65 : 1.45,
+          });
+        }
+        this.nextFireworkTime = isFinaleCelebration
+          ? time + 0.52 + Math.random() * 0.62
+          : time + 1.1 + Math.random() * 1.15;
       }
-      this.fireworks = this.fireworks.filter((fw) => time - fw.born < fw.duration);
+
+      let writeIdx = 0;
+      for (let i = 0; i < this.fireworks.length; i++) {
+        const fw = this.fireworks[i];
+        if (time - fw.born < fw.duration) {
+          this.fireworks[writeIdx++] = fw;
+        }
+      }
+      this.fireworks.length = writeIdx;
     } else {
       this.fireworks.length = 0;
     }
@@ -827,20 +851,17 @@ export class CozyRoomRenderer {
     }
 
     for (const fw of this.fireworks) {
-      const age = (time - fw.born) / fw.duration;
-      const fx = fw.x * width;
-      const fy = fw.y * height * 0.7;
-      const radius = 10 + age * 44;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, (1 - age) * 0.75);
-      ctx.fillStyle = fw.color;
-      for (let k = 0; k < 10; k++) {
-        const ang = (k / 10) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(fx + Math.cos(ang) * radius, fy + Math.sin(ang) * radius, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      const rawAge = (time - fw.born) / fw.duration;
+      if (rawAge < 0 || rawAge >= 1) continue;
+      this.drawFestiveFireworkBurst(
+        ctx,
+        fw.x * width,
+        fw.y * height * 0.7,
+        rawAge,
+        fw.color,
+        fw.secondaryColor,
+        fw.scale,
+      );
     }
 
     // Giant Evergreen Christmas Tree Silhouette running up the center!
@@ -926,20 +947,17 @@ export class CozyRoomRenderer {
 
       if (withFireworks) {
         for (const fw of this.fireworks) {
-          const age = (time - fw.born) / fw.duration;
-          const fx = startX + fw.x * winW;
-          const fy = winY + fw.y * winH;
-          const radius = 8 + age * 38;
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, 1 - age);
-          ctx.fillStyle = fw.color;
-          for (let k = 0; k < 10; k++) {
-            const ang = (k / 10) * Math.PI * 2;
-            ctx.beginPath();
-            ctx.arc(fx + Math.cos(ang) * radius, fy + Math.sin(ang) * radius, 2.3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+          const rawAge = (time - fw.born) / fw.duration;
+          if (rawAge < 0 || rawAge >= 1) continue;
+          this.drawFestiveFireworkBurst(
+            ctx,
+            startX + fw.x * winW,
+            winY + fw.y * winH,
+            rawAge,
+            fw.color,
+            fw.secondaryColor,
+            fw.scale,
+          );
         }
       }
 
@@ -961,6 +979,77 @@ export class CozyRoomRenderer {
       ctx.roundRect(startX, winY, winW, winH, withFireworks ? [70, 70, 10, 10] : 12);
       ctx.stroke();
     }
+  }
+
+  private drawFestiveFireworkBurst(
+    ctx: CanvasRenderingContext2D,
+    fx: number,
+    fy: number,
+    age: number,
+    primaryColor: string,
+    secondaryColor: string,
+    scale: number,
+  ): void {
+    const easeOut = 1 - Math.pow(1 - age, 2.3);
+    const fade = Math.max(0, 1 - Math.pow(age, 1.55));
+    const outerR = (7 + easeOut * 44) * scale;
+    const innerR = outerR * 0.56;
+    const droop = age * age * 14 * scale;
+
+    ctx.save();
+
+    // Soft sky illumination halo behind the burst
+    const skyGlow = ctx.createRadialGradient(fx, fy, 2, fx, fy, outerR * 1.35);
+    skyGlow.addColorStop(0, primaryColor);
+    skyGlow.addColorStop(1, 'rgba(255, 214, 120, 0)');
+    ctx.globalAlpha = fade * 0.28;
+    ctx.fillStyle = skyGlow;
+    ctx.beginPath();
+    ctx.arc(fx, fy, outerR * 1.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer chrysanthemum rays + bright tips
+    ctx.globalAlpha = fade * 0.92;
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 1.6 * scale;
+    ctx.beginPath();
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      const r0 = outerR * (0.34 + age * 0.28);
+      const x0 = fx + Math.cos(ang) * r0;
+      const y0 = fy + Math.sin(ang) * r0 + droop * 0.45;
+      const x1 = fx + Math.cos(ang) * outerR;
+      const y1 = fy + Math.sin(ang) * outerR + droop;
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = primaryColor;
+    ctx.beginPath();
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      const px = fx + Math.cos(ang) * outerR;
+      const py = fy + Math.sin(ang) * outerR + droop;
+      ctx.moveTo(px + 2.4 * scale, py);
+      ctx.arc(px, py, 2.4 * scale, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    // Inner golden-pastel ring
+    ctx.fillStyle = secondaryColor;
+    ctx.globalAlpha = fade * 0.88;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const ang = ((k + 0.5) / 8) * Math.PI * 2;
+      const px = fx + Math.cos(ang) * innerR;
+      const py = fy + Math.sin(ang) * innerR + droop * 0.55;
+      ctx.moveTo(px + 1.9 * scale, py);
+      ctx.arc(px, py, 1.9 * scale, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    ctx.restore();
   }
 
   private renderFullSkySnow(ctx: CanvasRenderingContext2D, width: number, floorY: number): void {

@@ -53,6 +53,15 @@ export const App: React.FC = () => {
   const [secretUnlocked, setSecretUnlocked] = useState<boolean>(
     initialSaved.secretUnlocked,
   );
+  const [mainCampaignCleared, setMainCampaignCleared] = useState<boolean>(
+    initialSaved.mainCampaignCleared,
+  );
+  const [murkaSecretCleared, setMurkaSecretCleared] = useState<boolean>(
+    initialSaved.murkaSecretCleared,
+  );
+  const [kurtSecretCleared, setKurtSecretCleared] = useState<boolean>(
+    initialSaved.kurtSecretCleared,
+  );
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterId>(
     initialSaved.selectedCharacter,
   );
@@ -97,7 +106,13 @@ export const App: React.FC = () => {
       onLevelClear: (lvl) => {
         setCompletedLevel(lvl);
         setPaused(false);
-        if (!isSecretLevel(lvl)) {
+        if (lvl === MURKA_SECRET_LEVEL_ID) {
+          const updated = saveProgress({ murkaSecretCleared: true });
+          setMurkaSecretCleared(updated.murkaSecretCleared);
+        } else if (lvl === KURT_SECRET_LEVEL_ID) {
+          const updated = saveProgress({ kurtSecretCleared: true });
+          setKurtSecretCleared(updated.kurtSecretCleared);
+        } else if (!isSecretLevel(lvl)) {
           const unlockedNext = Math.min(TOTAL_LEVELS, lvl + 1) as LevelId;
           const updated = saveProgress({
             maxUnlockedLevel: unlockedNext,
@@ -113,9 +128,11 @@ export const App: React.FC = () => {
         const updated = saveProgress({
           maxUnlockedLevel: TOTAL_LEVELS as LevelId,
           secretUnlocked: true,
+          mainCampaignCleared: true,
         });
         setMaxUnlockedLevel(updated.maxUnlockedLevel);
         setSecretUnlocked(updated.secretUnlocked);
+        setMainCampaignCleared(updated.mainCampaignCleared);
         setScreen('finale-tree');
       },
       onTreeFinaleComplete: () => {
@@ -488,6 +505,9 @@ export const App: React.FC = () => {
           selectedLevel={selectedStartLevel}
           maxUnlockedLevel={maxUnlockedLevel}
           secretUnlocked={secretUnlocked}
+          mainCampaignCleared={mainCampaignCleared}
+          murkaSecretCleared={murkaSecretCleared}
+          kurtSecretCleared={kurtSecretCleared}
           onSelectCharacter={handleSelectCharacter}
           onSelectLevel={handleSelectLevel}
           onPetCat={handlePetMenuCat}
@@ -512,6 +532,8 @@ export const App: React.FC = () => {
         <LevelTransitionModal
           completedLevel={completedLevel}
           character={selectedCharacter}
+          murkaSecretCleared={murkaSecretCleared}
+          kurtSecretCleared={kurtSecretCleared}
           onContinue={handleContinueNextLevel}
           onReplayLevel={handleReplayCompletedLevel}
           onPlayOtherSecret={handleLaunchOtherCatSecretRound}
@@ -523,6 +545,7 @@ export const App: React.FC = () => {
         <FinaleOverlay
           stage={screen}
           character={selectedCharacter}
+          allSecretsCleared={murkaSecretCleared && kurtSecretCleared}
           onGiftOpened={handleGiftOpened}
           onPlaySecretRound={handleLaunchCurrentCatSecretRound}
           onReplayFinalLevel={handleReplayFinalLevel}

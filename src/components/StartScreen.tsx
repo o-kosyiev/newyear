@@ -8,12 +8,16 @@ import {
   TOTAL_LEVELS,
 } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
+import { triggerHaptic } from '../utils/haptics';
 
 interface StartScreenProps {
   selectedCharacter: CharacterId;
   selectedLevel: LevelId;
   maxUnlockedLevel: LevelId;
   secretUnlocked: boolean;
+  mainCampaignCleared: boolean;
+  murkaSecretCleared: boolean;
+  kurtSecretCleared: boolean;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectLevel: (lvl: LevelId) => void;
   onPetCat: () => void;
@@ -46,6 +50,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   selectedLevel,
   maxUnlockedLevel,
   secretUnlocked,
+  mainCampaignCleared,
+  murkaSecretCleared,
+  kurtSecretCleared,
   onSelectCharacter,
   onSelectLevel,
   onPetCat,
@@ -89,6 +96,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       if (isMoveStroke && now - lastStrokeAtRef.current < 420) return;
       lastStrokeAtRef.current = now;
 
+      if (!isMoveStroke) {
+        triggerHaptic('light');
+      }
       onPetCat();
       setIsPurring(true);
       setBounceTick((t) => t + 1);
@@ -121,12 +131,19 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   const charSecretLevel = getCharacterSecretLevel(selectedCharacter);
   const isSecretSelected = isSecretLevel(selectedLevel);
+  const allSecretsCleared = murkaSecretCleared && kurtSecretCleared;
+  const activeCatSecretCleared =
+    selectedCharacter === 'murka' ? murkaSecretCleared : kurtSecretCleared;
 
   const secretButtonLabel = !secretUnlocked
     ? '🔒 Бонус-раунд (після 8 рівня)'
     : selectedCharacter === 'murka'
-      ? '🏝️ Бонус: Літо на Майорці'
-      : '🚿 Бонус: Битва у ванні';
+      ? activeCatSecretCleared
+        ? '🏝️ Бонус: Літо на Майорці ✅'
+        : '🏝️ Бонус: Літо на Майорці'
+      : activeCatSecretCleared
+        ? '🚿 Бонус: Битва у ванні ✅'
+        : '🚿 Бонус: Битва у ванні';
 
   const startCtaLabel = isSecretSelected
     ? 'Грати бонус-раунд ✨'
@@ -139,7 +156,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       <button
         type="button"
         className="back-intro-btn"
-        onClick={onBackToIntro}
+        onClick={() => {
+          triggerHaptic('light');
+          onBackToIntro();
+        }}
         aria-label="Повернутися до опису місії"
       >
         ← Опис
@@ -162,7 +182,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 role="radio"
                 aria-checked={isSelected}
                 className={`cat-card ${isSelected ? 'selected' : ''}`}
-                onClick={() => onSelectCharacter(cat.id)}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onSelectCharacter(cat.id);
+                }}
               >
                 {isSelected && <span className="selected-badge">Обрано 🐾</span>}
                 <div className="cat-avatar-wrap">
@@ -238,15 +261,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
         <footer className="start-footer">
           <div className="level-selector-box">
-            <span className="level-selector-label">
-              {maxUnlockedLevel >= TOTAL_LEVELS
-                ? 'Рівні місії'
-                : `Рівні місії (${maxUnlockedLevel}/${TOTAL_LEVELS})`}
+            <span className={`level-selector-label ${allSecretsCleared ? 'hundred-pct' : ''}`}>
+              {allSecretsCleared
+                ? '🏆 100% • Усі котячі таємниці відкрито!'
+                : maxUnlockedLevel >= TOTAL_LEVELS
+                  ? 'Рівні місії'
+                  : `Рівні місії (${maxUnlockedLevel}/${TOTAL_LEVELS})`}
             </span>
             <div className="level-chips-grid" role="radiogroup" aria-label="Вибір рівня">
               {LEVEL_LIST.map((lvl) => {
                 const locked = lvl.id > maxUnlockedLevel;
                 const active = !locked && lvl.id === selectedLevel;
+                const cleared =
+                  !locked &&
+                  (lvl.id < maxUnlockedLevel ||
+                    (lvl.id === TOTAL_LEVELS && mainCampaignCleared));
                 return (
                   <button
                     key={lvl.id}
@@ -260,9 +289,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                         ? `Пройди попередній рівень, щоб відкрити рівень ${lvl.id}`
                         : lvl.title
                     }
-                    className={`level-chip ${active ? 'active' : ''} ${locked ? 'locked' : ''}`}
+                    className={`level-chip ${active ? 'active' : ''} ${locked ? 'locked' : ''} ${
+                      cleared && !active ? 'cleared' : ''
+                    }`}
                     onClick={() => {
-                      if (!locked) onSelectLevel(lvl.id);
+                      if (!locked) {
+                        triggerHaptic('light');
+                        onSelectLevel(lvl.id);
+                      }
                     }}
                   >
                     {locked ? `${lvl.id} • 🔒` : lvl.chipLabel}
@@ -281,14 +315,24 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 selectedCharacter === 'murka' ? 'mallorca' : 'bath'
               } ${isSecretSelected ? 'active' : ''} ${!secretUnlocked ? 'locked' : ''}`}
               onClick={() => {
-                if (secretUnlocked) onSelectLevel(charSecretLevel);
+                if (secretUnlocked) {
+                  triggerHaptic('light');
+                  onSelectLevel(charSecretLevel);
+                }
               }}
             >
               {secretButtonLabel}
             </button>
           </div>
 
-          <button type="button" className="primary-btn" onClick={onStartMission}>
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => {
+              triggerHaptic('medium');
+              onStartMission();
+            }}
+          >
             {startCtaLabel}
           </button>
         </footer>

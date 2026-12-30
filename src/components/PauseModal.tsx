@@ -3,6 +3,7 @@ import { ASSET_PATHS } from '../game/assets';
 import { CHARACTERS } from '../game/characters';
 import { LEVELS } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
+import { triggerHaptic } from '../utils/haptics';
 
 interface PauseModalProps {
   character: CharacterId;
@@ -48,14 +49,35 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         </div>
 
         <div className="pause-actions-col">
-          <button type="button" className="primary-btn" onClick={onResume}>
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => {
+              triggerHaptic('medium');
+              onResume();
+            }}
+          >
             Продовжити місію ▶️
           </button>
           <div className="modal-subactions-row">
-            <button type="button" className="secondary-btn" onClick={onRestartLevel}>
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() => {
+                triggerHaptic('light');
+                onRestartLevel();
+              }}
+            >
               🔄 Заново
             </button>
-            <button type="button" className="secondary-btn subtle" onClick={onQuitToMenu}>
+            <button
+              type="button"
+              className="secondary-btn subtle"
+              onClick={() => {
+                triggerHaptic('light');
+                onQuitToMenu();
+              }}
+            >
               🏠 У меню
             </button>
           </div>

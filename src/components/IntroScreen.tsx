@@ -1,15 +1,48 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ASSET_PATHS } from '../game/assets';
+import { triggerHaptic } from '../utils/haptics';
 
 interface IntroScreenProps {
   onWakeAudio: () => void;
   onProceedToSelect: () => void;
 }
 
+function getFestiveYearBadgeText(): string {
+  const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+  const diffMs = target - Date.now();
+  if (diffMs <= 0) {
+    return '✨ З Новим 2027 роком! 🎄';
+  }
+  const totalMinutes = Math.max(1, Math.ceil(diffMs / 60000));
+  const totalHours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (totalHours >= 72) {
+    return '🎄 Новорічний сюрприз 2027 ✨';
+  }
+  if (totalHours >= 24) {
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return `🎄 До 2027 року: ${days} дн ${remHours} год ✨`;
+  }
+  if (totalHours >= 1) {
+    return `🎄 До 2027 року: ${totalHours} год ${mins} хв ✨`;
+  }
+  return `🎄 До 2027 року: ${totalMinutes} хв ✨`;
+}
+
 export const IntroScreen: React.FC<IntroScreenProps> = ({
   onWakeAudio,
   onProceedToSelect,
 }) => {
+  const [badgeText, setBadgeText] = useState<string>(() => getFestiveYearBadgeText());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setBadgeText(getFestiveYearBadgeText());
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   return (
     <div
       className="screen-overlay"
@@ -22,7 +55,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
     >
       <div className="screen-inner">
         <header className="hero-header">
-          <div className="year-pill">🎄 Новорічний сюрприз 2027 ✨</div>
+          <div className="year-pill">{badgeText}</div>
           <h1 className="hero-title">Нічна місія: Операція Подарунок</h1>
           <p className="hero-subtitle">
             Поки всі сплять, пухнасті агенти вирушають до ялинки!
@@ -77,7 +110,14 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         </section>
 
         <footer className="start-footer">
-          <button type="button" className="primary-btn" onClick={onProceedToSelect}>
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => {
+              triggerHaptic('medium');
+              onProceedToSelect();
+            }}
+          >
             Обрати котика 🐾
           </button>
         </footer>

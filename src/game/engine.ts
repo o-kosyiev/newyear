@@ -1,4 +1,5 @@
 import { soundEngine } from '../audio/soundEngine';
+import { triggerHaptic } from '../utils/haptics';
 import { getLoadedAssets, type AssetKey } from './assets';
 import { CHARACTERS } from './characters';
 import { getLevelZoneName, isSecretLevel, LEVELS, TOTAL_LEVELS } from './levels';
@@ -575,7 +576,11 @@ export class NightMissionEngine {
     }
 
     this.elapsed += dt;
-    this.room.update(dt, this.elapsed, this.levelId);
+    const isFinaleCelebration =
+      this.screen === 'finale-tree' ||
+      this.screen === 'gift-box' ||
+      this.screen === 'gift-card';
+    this.room.update(dt, this.elapsed, this.levelId, isFinaleCelebration);
 
     this.screenBounceY += (0 - this.screenBounceY) * Math.min(1, dt * 14);
     this.squashScaleY += (1 - this.squashScaleY) * Math.min(1, dt * 12);
@@ -2527,6 +2532,7 @@ export class NightMissionEngine {
 
   private triggerCatJumpOntoTree(): void {
     if (this.finalePhase !== 'wait-tree-tap') return;
+    triggerHaptic('medium');
     this.finalePhase = 'jump-on-tree';
     this.finaleTimer = 0;
     this.finaleJumpStartX = this.catX;
@@ -4106,6 +4112,7 @@ export class NightMissionEngine {
     this.kurtSwatY = t.waterY - 62;
 
     if (t.kind === 'ducky') {
+      triggerHaptic('light');
       t.phase = 'submerging';
       t.timer = 0;
       soundEngine.playRubberDuck();
@@ -4114,6 +4121,7 @@ export class NightMissionEngine {
       return;
     }
 
+    triggerHaptic('medium');
     t.phase = 'hit-sink';
     t.timer = 0;
     this.screenBounceY = 6;
@@ -4700,6 +4708,7 @@ export class NightMissionEngine {
     }
 
     if (g.kind === 'final-boss') {
+      triggerHaptic(g.hp <= 1 ? 'success' : 'medium');
       g.hp = Math.max(0, g.hp - 1);
       g.hitFlashTimer = 0.28;
       this.screenBounceY = -6;
@@ -4738,6 +4747,7 @@ export class NightMissionEngine {
       return;
     }
 
+    triggerHaptic('light');
     g.state = 'fleeing';
     g.vx = g.x < this.width * 0.5 ? -220 : 220;
     g.vy = -165;

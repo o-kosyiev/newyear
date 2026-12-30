@@ -3,10 +3,13 @@ import { soundEngine } from '../audio/soundEngine';
 import { ASSET_PATHS } from '../game/assets';
 import { CHARACTERS } from '../game/characters';
 import type { CharacterId, GameScreen } from '../game/types';
+import { triggerHaptic } from '../utils/haptics';
+import { shareOrDownloadKeepsakeCard } from '../utils/keepsakeCard';
 
 interface FinaleOverlayProps {
   stage: Extract<GameScreen, 'gift-box' | 'gift-card'>;
   character: CharacterId;
+  allSecretsCleared: boolean;
   onGiftOpened: () => void;
   onPlaySecretRound: () => void;
   onReplayFinalLevel: () => void;
@@ -19,6 +22,7 @@ const CONFETTI_COLORS = ['#ffd666', '#ff8c42', '#ff6b7a', '#59d999', '#fff0b8'];
 export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
   stage,
   character,
+  allSecretsCleared,
   onGiftOpened,
   onPlaySecretRound,
   onReplayFinalLevel,
@@ -27,6 +31,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
 }) => {
   const [tapCount, setTapCount] = useState(0);
   const [shakeClass, setShakeClass] = useState('');
+  const [keepsakeStatus, setKeepsakeStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const tapsRef = useRef(0);
   const openTimerRef = useRef<number | null>(null);
 
@@ -55,6 +60,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     const nextTap = (tapsRef.current + 1) as 1 | 2 | 3;
     tapsRef.current = nextTap;
 
+    triggerHaptic(nextTap === 3 ? 'success' : 'medium');
     setTapCount(nextTap);
     soundEngine.playGiftTap(nextTap);
 
@@ -122,6 +128,22 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     character === 'murka' ? ASSET_PATHS['kurt-happy'] : ASSET_PATHS['murka-happy'];
   const otherCatName = character === 'murka' ? CHARACTERS.kurt.name : CHARACTERS.murka.name;
 
+  const handleSaveKeepsake = async () => {
+    if (keepsakeStatus === 'saving') return;
+    triggerHaptic('medium');
+    soundEngine.playSelect();
+    setKeepsakeStatus('saving');
+    try {
+      const outcome = await shareOrDownloadKeepsakeCard({
+        heroCharacter: character,
+        allSecretsCleared,
+      });
+      setKeepsakeStatus(outcome === 'cancelled' ? 'idle' : 'saved');
+    } catch {
+      setKeepsakeStatus('idle');
+    }
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -144,6 +166,11 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
       </div>
 
       <div className="cozy-modal-card finale-card-compact">
+        {allSecretsCleared && (
+          <span className="level-badge gold-badge">
+            🏆 100% • Усі котячі таємниці відкрито!
+          </span>
+        )}
         <div className="finale-cats-row">
           <img src={primaryCatImg} alt="" className="finale-cat-img" draggable={false} />
           <img src={buddyCatImg} alt="" className="finale-cat-img" draggable={false} />
@@ -166,22 +193,59 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
             className={`primary-btn ${
               character === 'murka' ? 'secret-mallorca-btn' : 'secret-bath-btn'
             }`}
-            onClick={onPlaySecretRound}
+            onClick={() => {
+              triggerHaptic('medium');
+              onPlaySecretRound();
+            }}
           >
             {character === 'murka'
               ? '🏝️ Таємний раунд Мурки: Майорка!'
               : '🚿 Таємний раунд Курта: Ванна!'}
           </button>
 
-          <button type="button" className="secondary-btn" onClick={onPlayOtherCat}>
+          <button
+            type="button"
+            className={`keepsake-btn ${keepsakeStatus === 'saved' ? 'saved' : ''}`}
+            disabled={keepsakeStatus === 'saving'}
+            onClick={() => void handleSaveKeepsake()}
+          >
+            {keepsakeStatus === 'saving'
+              ? '✨ Готуємо листівку...'
+              : keepsakeStatus === 'saved'
+                ? '✅ Листівку збережено на пам’ять!'
+                : '📸 Зберегти листівку на пам’ять'}
+          </button>
+
+          <button
+            type="button"
+            className="secondary-btn compact-secondary-btn"
+            onClick={() => {
+              triggerHaptic('light');
+              onPlayOtherCat();
+            }}
+          >
             Зіграти за іншого котика ({otherCatName}) 🐾
           </button>
 
           <div className="modal-subactions-row">
-            <button type="button" className="secondary-btn subtle" onClick={onReplayFinalLevel}>
+            <button
+              type="button"
+              className="secondary-btn subtle"
+              onClick={() => {
+                triggerHaptic('light');
+                onReplayFinalLevel();
+              }}
+            >
               🔄 Ще раз фінал
             </button>
-            <button type="button" className="secondary-btn subtle" onClick={onQuitToMenu}>
+            <button
+              type="button"
+              className="secondary-btn subtle"
+              onClick={() => {
+                triggerHaptic('light');
+                onQuitToMenu();
+              }}
+            >
               🏠 У меню
             </button>
           </div>
