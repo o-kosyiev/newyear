@@ -87,6 +87,7 @@ export class NightMissionEngine {
   private width = 390;
   private height = 844;
   private floorY = 650;
+  private currentDpr = 1;
 
   private screen: GameScreen = 'intro';
   private paused = false;
@@ -263,16 +264,35 @@ export class NightMissionEngine {
 
   public handleResize(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(300, Math.round(rect.width || window.innerWidth));
-    const h = Math.max(480, Math.round(rect.height || window.innerHeight));
+    const rawW = rect.width || this.canvas.clientWidth || window.innerWidth || 390;
+    const rawH = rect.height || this.canvas.clientHeight || window.innerHeight || 844;
+    const w = Math.max(1, Math.round(rawW));
+    const h = Math.max(1, Math.round(rawH));
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const targetBufW = Math.round(w * dpr);
+    const targetBufH = Math.round(h * dpr);
+
+    if (
+      w === this.width &&
+      h === this.height &&
+      Math.abs(dpr - this.currentDpr) < 0.005 &&
+      this.canvas.width === targetBufW &&
+      this.canvas.height === targetBufH
+    ) {
+      return;
+    }
+
+    const prevFloorY = this.floorY;
+    const newFloorY = Math.round(h * 0.77);
+    const deltaFloorY = prevFloorY > 0 ? newFloorY - prevFloorY : 0;
 
     this.width = w;
     this.height = h;
-    this.floorY = Math.round(h * 0.77);
+    this.floorY = newFloorY;
+    this.currentDpr = dpr;
 
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
+    this.canvas.width = targetBufW;
+    this.canvas.height = targetBufH;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.imageSmoothingQuality = 'high';
@@ -282,6 +302,33 @@ export class NightMissionEngine {
       this.catX = Math.round(w * 0.5);
     } else if (LEVELS[this.levelId].mode === 'shell') {
       this.relayoutShellBoxes();
+    } else if (deltaFloorY !== 0 && this.screen === 'playing') {
+      const mode = LEVELS[this.levelId].mode;
+      if (mode === 'runner' || mode === 'catcher' || mode === 'stealth') {
+        this.catY += deltaFloorY;
+        for (const c of this.collectibles) {
+          c.y += deltaFloorY;
+          c.baseY += deltaFloorY;
+        }
+        for (const o of this.obstacles) o.y += deltaFloorY;
+        for (const p of this.platforms) p.y += deltaFloorY;
+        for (const pl of this.pillows) pl.y += deltaFloorY;
+        for (const s of this.surfaces) s.y += deltaFloorY;
+        for (const q of this.questObjects) {
+          q.y += deltaFloorY;
+          if (q.anchorY !== undefined) q.anchorY += deltaFloorY;
+        }
+        for (const orn of this.ornaments) {
+          orn.y += deltaFloorY;
+          orn.baseY += deltaFloorY;
+          if (orn.anchorY !== null) orn.anchorY += deltaFloorY;
+        }
+        for (const qp of this.quirkProps) qp.y += deltaFloorY;
+        for (const bc of this.buddyCameos) bc.y += deltaFloorY;
+      } else if (mode === 'murka-mallorca') {
+        const home = this.getMurkaBalconyHomePos();
+        this.catY = home.y;
+      }
     }
   }
 
@@ -326,6 +373,7 @@ export class NightMissionEngine {
   }
 
   public startLevel(levelId: LevelId): void {
+    this.handleResize();
     this.levelId = levelId;
     this.screen = 'playing';
     this.paused = false;
@@ -2779,6 +2827,19 @@ export class NightMissionEngine {
   // RENDERING DISPATCH
   // ============================================================================
   private render(): void {
+    const cw = this.canvas.clientWidth;
+    const ch = this.canvas.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (
+      cw > 0 &&
+      ch > 0 &&
+      (Math.abs(cw - this.width) >= 1 ||
+        Math.abs(ch - this.height) >= 1 ||
+        Math.abs(dpr - this.currentDpr) > 0.01)
+    ) {
+      this.handleResize();
+    }
+
     const ctx = this.ctx;
     const mode = LEVELS[this.levelId].mode;
     const climbRatio =
@@ -3028,7 +3089,7 @@ export class NightMissionEngine {
       ctx.fill();
 
       if (innImg) {
-        ctx.drawImage(innImg, this.catX - 44, this.floorY - 96, 88, 100);
+        this.drawCatContained(ctx, innImg, this.catX, this.floorY + 4, 92, 100);
       } else {
         this.renderCat(ctx);
       }
@@ -3218,7 +3279,7 @@ export class NightMissionEngine {
     ctx.translate(this.catX, this.catY);
     ctx.scale((2 - this.squashScaleY) * this.catFacing, this.squashScaleY);
     if (catImg) {
-      ctx.drawImage(catImg, -52, -82, 104, 84);
+      this.drawCatContained(ctx, catImg, 0, 2, 106, 92);
     }
     ctx.restore();
 
@@ -3674,8 +3735,8 @@ export class NightMissionEngine {
     }
 
     const img = assets[poseKey];
-    const drawW = poseKey.endsWith('happy') ? 96 : 108;
-    const drawH = poseKey.endsWith('happy') ? 96 : 86;
+    const maxW = poseKey.endsWith('happy') ? 96 : 108;
+    const maxH = poseKey.endsWith('happy') ? 96 : 92;
 
     ctx.save();
 
@@ -3713,9 +3774,29 @@ export class NightMissionEngine {
     ctx.scale(scaleX, this.squashScaleY);
 
     if (img) {
-      ctx.drawImage(img, -drawW / 2, -drawH + 4, drawW, drawH);
+      this.drawCatContained(ctx, img, 0, 4, maxW, maxH);
     }
     ctx.restore();
+  }
+
+  /**
+   * Draws a cat sprite anchored by its horizontal center and bottom paws
+   * while strictly preserving its natural PNG aspect ratio (zero stretching!).
+   */
+  private drawCatContained(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    cx: number,
+    bottomY: number,
+    maxW: number,
+    maxH: number,
+  ): void {
+    const nw = img.naturalWidth || maxW;
+    const nh = img.naturalHeight || maxH;
+    const scale = Math.min(maxW / nw, maxH / nh);
+    const w = nw * scale;
+    const h = nh * scale;
+    ctx.drawImage(img, cx - w / 2, bottomY - h, w, h);
   }
 
   private getShadowSurfaceY(): number {
@@ -4343,10 +4424,10 @@ export class NightMissionEngine {
     ctx.translate(this.kurtRimX, rimY + 2 - hopLift);
     if (isSwatting) {
       ctx.scale(this.catFacing, 1);
-      if (kurtImg) ctx.drawImage(kurtImg, -52, -82, 104, 84);
+      if (kurtImg) this.drawCatContained(ctx, kurtImg, 0, 2, 104, 88);
     } else {
       const idleBob = Math.sin(this.elapsed * 4.5) * 2;
-      if (kurtImg) ctx.drawImage(kurtImg, -43, -92 + idleBob, 86, 96);
+      if (kurtImg) this.drawCatContained(ctx, kurtImg, 0, 4 + idleBob, 90, 96);
     }
     ctx.restore();
 
@@ -4904,10 +4985,10 @@ export class NightMissionEngine {
     ctx.translate(this.murkaBalconyX, home.y - hopLift);
     ctx.scale(this.catFacing, 1);
     if (isHopping) {
-      if (murkaImg) ctx.drawImage(murkaImg, -52, -82, 104, 84);
+      if (murkaImg) this.drawCatContained(ctx, murkaImg, 0, 2, 104, 88);
     } else {
       const bob = Math.sin(this.elapsed * 3.8) * 2;
-      if (murkaImg) ctx.drawImage(murkaImg, -46, -88 + bob, 92, 92);
+      if (murkaImg) this.drawCatContained(ctx, murkaImg, 0, 4 + bob, 90, 96);
     }
     ctx.restore();
 

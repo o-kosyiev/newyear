@@ -123,22 +123,32 @@ class CozySoundEngine {
 
   /**
    * Attaches low-level capture listeners from millisecond 0 (even during PreloaderScreen)
-   * so if browser autoplay policy deferred audio, the very first touch/click/key anywhere starts it instantly.
+   * so if browser autoplay policy deferred audio, the very first user gesture starts it reliably.
+   * Listeners are ONLY removed once `audio.play()` actually resolves (never on transient synchronous `paused=false`).
    */
   private bindGlobalFirstGestureUnlock(): void {
     if (typeof window === 'undefined' || this.gestureUnlockBound) return;
     this.gestureUnlockBound = true;
 
-    const events = ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'click', 'keydown'];
+    const events = ['pointerdown', 'pointerup', 'touchend', 'mousedown', 'click', 'keydown'];
+    const removeAll = () => {
+      for (const ev of events) {
+        window.removeEventListener(ev, onFirstGesture, true);
+      }
+    };
+
     const onFirstGesture = () => {
       this.unlock();
-      if (this.audioMode === 'intro' && !this.muted) {
-        this.playMenuElement(false);
+      if (this.audioMode !== 'intro') {
+        removeAll();
+        return;
       }
-      if (this.menuAudio && (!this.menuAudio.paused || this.audioMode !== 'intro')) {
-        for (const ev of events) {
-          window.removeEventListener(ev, onFirstGesture, true);
-        }
+      if (!this.muted) {
+        void this.playMenuElement(false).then((started) => {
+          if (started || this.audioMode !== 'intro') {
+            removeAll();
+          }
+        });
       }
     };
 
@@ -229,39 +239,66 @@ class CozySoundEngine {
     }, 25);
   }
 
-  private playMenuElement(withFadeIn = false): void {
+  private playMenuElement(withFadeIn = false): Promise<boolean> {
     const audio = this.ensureMenuAudio();
-    if (!audio || this.muted || this.audioMode !== 'intro') return;
+    if (!audio || this.muted || this.audioMode !== 'intro') {
+      return Promise.resolve(false);
+    }
     this.clearMenuFade();
     audio.muted = false;
 
     if (audio.paused) {
-      if (withFadeIn) {
-        try {
-          audio.volume = 0.04;
-        } catch {
-          // Ignore
-        }
-      } else {
-        try {
-          audio.volume = MENU_TARGET_VOL;
-        } catch {
-          // Ignore
-        }
+      try {
+        audio.volume = withFadeIn ? 0.04 : MENU_TARGET_VOL;
+      } catch {
+        // Ignore hardware-locked iOS volume
       }
-      void audio
+      return audio
         .play()
         .then(() => {
           if (withFadeIn && this.audioMode === 'intro' && !this.muted) {
             this.fadeMenuAudioTo(MENU_TARGET_VOL, CROSSFADE_MS, false);
           }
+          return !audio.paused;
         })
         .catch(() => {
-          // Autoplay before first user tap on iOS Safari; will start on first gesture
+          // Blocked by fresh-origin autoplay policy until first user gesture
+          return false;
         });
-    } else if (withFadeIn) {
+    }
+
+    if (withFadeIn) {
       this.fadeMenuAudioTo(MENU_TARGET_VOL, CROSSFADE_MS, false);
     }
+    return Promise.resolve(true);
+  }
+
+  public isIntroAudioPlaying(): boolean {
+    return Boolean(this.menuAudio && !this.menuAudio.paused);
+  }
+
+  /**
+   * Attempts unmuted autoplay of `indian-jingle-bells.mp3` on Page 1.
+   * Resolves `true` if playback is permitted/active (or intentionally muted),
+   * or `false` if browser Autoplay Policy threw `NotAllowedError` requiring a user tap.
+   */
+  public tryAutoplayIntro(): Promise<boolean> {
+    this.syncIosAudioSession();
+    this.audioMode = 'intro';
+    this.gameplayPaused = false;
+    this.musicPlaying = false;
+    this.pauseLoopOnly();
+
+    if (this.muted) return Promise.resolve(true);
+    if (this.isIntroAudioPlaying()) return Promise.resolve(true);
+
+    const playPromise = this.playMenuElement(false);
+    const bufferTimeout = new Promise<boolean>((resolve) => {
+      window.setTimeout(() => {
+        resolve(this.isIntroAudioPlaying());
+      }, 480);
+    });
+    return Promise.race([playPromise, bufferTimeout]);
   }
 
   private crossfadeOutMenuElement(): void {

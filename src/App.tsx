@@ -46,6 +46,7 @@ export const App: React.FC = () => {
 
   const [assetsReady, setAssetsReady] = useState<boolean>(() => areAssetsReady());
   const [loadPercent, setLoadPercent] = useState<number>(() => (areAssetsReady() ? 100 : 0));
+  const [needsAudioUnlockTap, setNeedsAudioUnlockTap] = useState<boolean>(false);
 
   const [maxUnlockedLevel, setMaxUnlockedLevel] = useState<LevelId>(
     initialSaved.maxUnlockedLevel,
@@ -82,16 +83,39 @@ export const App: React.FC = () => {
   useEffect(() => {
     soundEngine.setMuted(initialSaved.muted);
     let cancelled = false;
+    const earlyAutoplay = soundEngine.tryAutoplayIntro();
+
     void preloadAllAssets((pct) => {
       if (!cancelled) setLoadPercent(pct);
-    }).then(() => {
-      if (!cancelled) {
-        setLoadPercent(100);
+    }).then(async () => {
+      if (cancelled) return;
+      setLoadPercent(100);
+
+      if (initialSaved.muted || soundEngine.isIntroAudioPlaying()) {
+        setNeedsAudioUnlockTap(false);
+        setAssetsReady(true);
+        return;
+      }
+
+      const earlyOk = await earlyAutoplay;
+      if (cancelled) return;
+      if (earlyOk || soundEngine.isIntroAudioPlaying()) {
+        setNeedsAudioUnlockTap(false);
+        setAssetsReady(true);
+        return;
+      }
+
+      const retryOk = await soundEngine.tryAutoplayIntro();
+      if (cancelled) return;
+      if (retryOk || soundEngine.isIntroAudioPlaying()) {
+        setNeedsAudioUnlockTap(false);
+        setAssetsReady(true);
+      } else {
+        setNeedsAudioUnlockTap(true);
         setAssetsReady(true);
       }
     });
-    // indian-jingle-bells.mp3 plays STRICTLY on the first screen ('intro')!
-    soundEngine.startIntroMusic();
+
     return () => {
       cancelled = true;
     };
@@ -200,8 +224,15 @@ export const App: React.FC = () => {
       }
     };
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => engine.handleResize());
+      resizeObserver.observe(canvas);
+    }
+
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('pointerup', onGlobalRelease);
@@ -211,8 +242,10 @@ export const App: React.FC = () => {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointerup', onGlobalRelease);
@@ -228,6 +261,12 @@ export const App: React.FC = () => {
   const handleWakeIntroAudio = useCallback(() => {
     soundEngine.unlock();
     soundEngine.startIntroMusic();
+  }, []);
+
+  const handleOpenGiftAudioGate = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.startIntroMusic();
+    setNeedsAudioUnlockTap(false);
   }, []);
 
   const handlePetMenuCat = useCallback(() => {
@@ -477,7 +516,13 @@ export const App: React.FC = () => {
     >
       <canvas ref={canvasRef} className="game-canvas" />
 
-      {!assetsReady && <PreloaderScreen percent={loadPercent} />}
+      {(!assetsReady || needsAudioUnlockTap) && (
+        <PreloaderScreen
+          percent={loadPercent}
+          readyForTap={assetsReady && needsAudioUnlockTap}
+          onOpenWithSound={handleOpenGiftAudioGate}
+        />
+      )}
 
       <SoundToggle muted={muted} onToggle={handleToggleMute} />
 
@@ -492,7 +537,7 @@ export const App: React.FC = () => {
         </button>
       )}
 
-      {assetsReady && screen === 'intro' && (
+      {assetsReady && !needsAudioUnlockTap && screen === 'intro' && (
         <IntroScreen
           onWakeAudio={handleWakeIntroAudio}
           onProceedToSelect={handleProceedToSelect}
