@@ -1,4 +1,5 @@
 import React from 'react';
+import { HapticButton } from './HapticButton';
 import { triggerHaptic } from '../utils/haptics';
 
 interface PreloaderScreenProps {
@@ -14,7 +15,6 @@ export const PreloaderScreen: React.FC<PreloaderScreenProps> = ({
 }) => {
   const handleUnlockClick = () => {
     if (!readyForTap || !onOpenWithSound) return;
-    triggerHaptic('medium');
     onOpenWithSound();
   };
 
@@ -25,7 +25,10 @@ export const PreloaderScreen: React.FC<PreloaderScreenProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Відкрити новорічний сюрприз"
-        onClick={handleUnlockClick}
+        onClick={() => {
+          triggerHaptic('medium');
+          handleUnlockClick();
+        }}
       >
         <div className="preloader-card ready-card">
           <div className="preloader-paws" aria-hidden="true">
@@ -35,16 +38,16 @@ export const PreloaderScreen: React.FC<PreloaderScreenProps> = ({
           <p className="preloader-sub">
             Тапни, щоб відкрити листівку зі святковою музикою 🔊
           </p>
-          <button
-            type="button"
+          <HapticButton
             className="primary-btn preloader-open-btn"
+            haptic="medium"
             onClick={(e) => {
               e.stopPropagation();
               handleUnlockClick();
             }}
           >
             Відкрити сюрприз 🐾🎵
-          </button>
+          </HapticButton>
         </div>
       </div>
     );

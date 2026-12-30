@@ -91,7 +91,7 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     title: 'Зимовий Дворик: Снігопад Смаколиків',
     shortLabel: 'Рівень 4/8',
     chipLabel: '4•Сніг ❄️',
-    targetItems: 38,
+    targetItems: 26,
     progressUnitIcon: '❄️',
     runSpeed: 310,
     introTip:
@@ -113,7 +113,7 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     biome: 'giant-tree-climb',
     title: 'Підкорення ялинки',
     shortLabel: 'Рівень 5/8',
-    chipLabel: '5•Ялинка🎄',
+    chipLabel: '5•Ялинка 🎄',
     targetItems: 100,
     progressUnitIcon: '% 🌟',
     runSpeed: 360,
@@ -212,8 +212,8 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     progressUnitIcon: '🚿',
     runSpeed: 0,
     introTip:
-      'Ексклюзивний раунд Курта! Він сидить на бортику ванни й пильнує піну: щойно лійка від душу виринає з-під води і з неї починає литися вода — швидко тапай по ній лапою!',
-    startHint: 'Тапай по лійці, коли вона виринає з води і з неї ллється вода! 🚿🐾',
+      'Ексклюзивний раунд Курта! Він сидить на бортику ванни й пильнує піну: щойно лійка від душу виринає з-під води і з неї починає литися вода — швидко тапай по ній лапою, але не чіпай жовтих качечок 🦆!',
+    startHint: 'Бий лапою по лійці, коли ллється вода 🚿 Жовтих качечок не чіпай 🦆',
     questTarget: 0,
     questIcon: '',
     hasPlatforms: false,
@@ -235,7 +235,7 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
     progressUnitIcon: '🐦',
     runSpeed: 0,
     introTip:
-      'Літній спогад Мурки на Майорці! На просторому балконі ресторану готелю нахабні чайки пікірують з моря просто до столика з їжею. Тапай по чайках у польоті, щоб Мурка підстрибувала й відганяла їх від тарілки!',
+      'Літній спогад Мурки на Майорці! На просторому балконі ресторану готелю нахабні чайки пікірують з моря просто до столика з їжею. Відганяй їх у польоті, а у фіналі зустрінь коронованого Мега-Боса всіх чайок 👑🐦!',
     startHint: 'Тапай по чайках у повітрі, щоб Мурка не дала їм долетіти до тарілки! 🏝️🐾',
     questTarget: 0,
     questIcon: '',

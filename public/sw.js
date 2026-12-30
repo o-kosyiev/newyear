@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nichna-misiya-2027-v2';
+const CACHE_NAME = 'nichna-misiya-2027-v3';
 const CORE_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

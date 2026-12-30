@@ -81,6 +81,7 @@ class CozySoundEngine {
   private currentLevel: LevelId = 1;
   private musicPlaying = false;
   private lastPurrAt = 0;
+  private lastTactileAt = 0;
   private gestureUnlockBound = false;
 
   constructor() {
@@ -1146,6 +1147,47 @@ class CozySoundEngine {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
       this.playBellNote(f, now + i * 0.09, 0.15, 0.45);
     });
+  }
+
+  /**
+   * Subtle 15ms low-frequency sub-bass transient (66 Hz -> 40 Hz) coupled to iPhone stereo
+   * speakers to reinforce physical tactile feel without muddying music or clicking.
+   */
+  public playTactilePulse(style: 'light' | 'medium' | 'success' = 'light'): void {
+    const ctx = this.ctx;
+    const out = this.masterGain;
+    if (!ctx || !out || this.muted || ctx.state !== 'running') return;
+
+    const perfNow = performance.now();
+    if (perfNow - this.lastTactileAt < 55) return;
+    this.lastTactileAt = perfNow;
+
+    const triggerThump = (startAt: number, peak: number, startHz: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startHz, startAt);
+      osc.frequency.exponentialRampToValueAtTime(38, startAt + dur);
+
+      gain.gain.setValueAtTime(0.0008, startAt);
+      gain.gain.linearRampToValueAtTime(peak, startAt + 0.0025);
+      gain.gain.exponentialRampToValueAtTime(0.0008, startAt + dur);
+
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(startAt);
+      osc.stop(startAt + dur + 0.005);
+    };
+
+    const now = ctx.currentTime;
+    if (style === 'success') {
+      triggerThump(now, 0.14, 68, 0.016);
+      triggerThump(now + 0.055, 0.17, 76, 0.019);
+    } else if (style === 'medium') {
+      triggerThump(now, 0.14, 66, 0.016);
+    } else {
+      triggerThump(now, 0.095, 62, 0.013);
+    }
   }
 
   public playTreeBat(): void {

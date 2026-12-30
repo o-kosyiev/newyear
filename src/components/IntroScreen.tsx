@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ASSET_PATHS } from '../game/assets';
-import { triggerHaptic } from '../utils/haptics';
+import { HapticButton } from './HapticButton';
 
 interface IntroScreenProps {
   onWakeAudio: () => void;
@@ -48,7 +48,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       className="screen-overlay"
       onPointerDown={(e) => {
         const target = e.target as HTMLElement | null;
-        if (!target?.closest('button')) {
+        if (!target?.closest('button, [data-haptic-btn]')) {
           onWakeAudio();
         }
       }}
@@ -110,16 +110,13 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         </section>
 
         <footer className="start-footer">
-          <button
-            type="button"
+          <HapticButton
             className="primary-btn"
-            onClick={() => {
-              triggerHaptic('medium');
-              onProceedToSelect();
-            }}
+            haptic="medium"
+            onClick={onProceedToSelect}
           >
             Обрати котика 🐾
-          </button>
+          </HapticButton>
         </footer>
       </div>
     </div>

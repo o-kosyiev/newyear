@@ -1041,7 +1041,8 @@ export class NightMissionEngine {
           this.startNextShellSwap();
         } else {
           this.shellPhase = 'guess';
-          this.shellBanner = `Де сховався ${buddyName}? Тапни по коробці! 🎁`;
+          const hiddenVerb = this.character === 'kurt' ? 'сховалась' : 'сховався';
+          this.shellBanner = `Де ${hiddenVerb} ${buddyName}? Тапни по коробці! 🎁`;
         }
       }
     } else if (this.shellPhase === 'reveal') {
@@ -1089,15 +1090,18 @@ export class NightMissionEngine {
       this.shellTimer = 1.25;
       this.collected = Math.min(3, this.collected + 1);
       this.screenBounceY = -5;
+      triggerHaptic('success', { skipNativeSwitch: true });
       soundEngine.playBoxCorrect();
       this.spawnSparkles(box.x, box.y - 54, '#ffd666', 26);
-      this.addFloatingText(box.x, box.y - 102, 'Мур-р! Знайшла! 🎉', '#8bf0be');
+      const foundLine = this.character === 'kurt' ? 'Мур-р! Знайшов! 🎉' : 'Мур-р! Знайшла! 🎉';
+      this.addFloatingText(box.x, box.y - 102, foundLine, '#8bf0be');
       this.shellBanner =
         this.collected >= 3 ? 'Усі 3 раунди виграно! Ура! 🐾🎄' : 'Правильно! Готуємо наступний раунд ✨';
       this.pushHud(true);
     } else {
       this.shellWasCorrect = false;
       this.shellTimer = 1.35;
+      triggerHaptic('light', { skipNativeSwitch: true });
       soundEngine.playBoxWrong();
       this.addFloatingText(box.x, box.y - 84, 'Тут порожньо! 😸', '#ffb6c1');
       // Open the true box briefly so the buddy cat waves playfully!
@@ -1493,6 +1497,7 @@ export class NightMissionEngine {
       this.squashScaleY = 1.26;
       this.screenBounceY = 5.5;
       pillow.compressTimer = 0.32;
+      triggerHaptic('medium');
       soundEngine.playPillowBounce();
       this.spawnSparkles(pillow.x + pillow.width / 2, pillow.y - 16, '#ff8da1', 16);
       this.addFloatingText(this.catX, this.catY - 56, 'Супер-стрибок! 🐾', '#ffb6c1');
@@ -1811,6 +1816,7 @@ export class NightMissionEngine {
         q.glowAnim = 0.01;
         this.questDone = Math.min(LEVELS[this.levelId].questTarget, this.questDone + 1);
         this.screenBounceY = -5;
+        triggerHaptic('success');
         if (q.kind === 'lantern') {
           soundEngine.playLanternLight();
           this.spawnSparkles(qcx, qcy, '#ffd166', 24);
@@ -2149,6 +2155,7 @@ export class NightMissionEngine {
     this.squashScaleY = 1.18;
     this.screenBounceY = 6;
     soundEngine.playOrnamentClink();
+    triggerHaptic('medium');
     this.spawnSparkles(x, y, '#ff5c72', 16);
     this.addFloatingText(this.catX, this.catY - 66, 'Дзинь! Іграшка -1 😹', '#ff9aa8');
     this.pushHud(true);
@@ -2580,7 +2587,7 @@ export class NightMissionEngine {
 
   private triggerCatJumpOntoTree(): void {
     if (this.finalePhase !== 'wait-tree-tap') return;
-    triggerHaptic('medium');
+    triggerHaptic('medium', { skipNativeSwitch: true });
     this.finalePhase = 'jump-on-tree';
     this.finaleTimer = 0;
     this.finaleJumpStartX = this.catX;
@@ -2784,6 +2791,27 @@ export class NightMissionEngine {
     this.lastHudPush = this.elapsed;
 
     const lvl = LEVELS[this.levelId];
+    let computedHint: string | null = this.hintVisibleTimer > 0 ? lvl.startHint : null;
+    if (
+      !this.levelEnding &&
+      this.collected >= lvl.targetItems &&
+      lvl.questTarget > 0 &&
+      this.questDone < lvl.questTarget
+    ) {
+      const rem = lvl.questTarget - this.questDone;
+      if (lvl.questKind === 'lantern') {
+        computedHint =
+          rem === 1
+            ? 'Смаколики зібрано! Запали ще 1 ліхтарик на даху 🏮'
+            : `Смаколики зібрано! Запали ще ${rem} ліхтарики на дахах 🏮`;
+      } else if (lvl.questKind === 'bell') {
+        computedHint =
+          rem === 1
+            ? 'Смаколики зібрано! Дзенькни у стрибку ще по 1 дзвіночку 🔔'
+            : `Смаколики зібрано! Дзенькни у стрибку ще по ${rem} дзвіночках 🔔`;
+      }
+    }
+
     const next: HudSnapshot = {
       level: this.levelId,
       mode: lvl.mode,
@@ -2799,7 +2827,7 @@ export class NightMissionEngine {
       questTarget: lvl.questTarget,
       questIcon: lvl.questIcon,
       stealthState: lvl.mode === 'stealth' ? this.stealthState : undefined,
-      hintText: this.hintVisibleTimer > 0 ? lvl.startHint : null,
+      hintText: computedHint,
     };
 
     const prev = this.lastHudSent;
@@ -4193,7 +4221,7 @@ export class NightMissionEngine {
     this.kurtSwatY = t.waterY - 62;
 
     if (t.kind === 'ducky') {
-      triggerHaptic('light');
+      triggerHaptic('light', { skipNativeSwitch: true });
       t.phase = 'submerging';
       t.timer = 0;
       soundEngine.playRubberDuck();
@@ -4202,7 +4230,7 @@ export class NightMissionEngine {
       return;
     }
 
-    triggerHaptic('medium');
+    triggerHaptic('medium', { skipNativeSwitch: true });
     t.phase = 'hit-sink';
     t.timer = 0;
     this.screenBounceY = 6;
@@ -4789,7 +4817,7 @@ export class NightMissionEngine {
     }
 
     if (g.kind === 'final-boss') {
-      triggerHaptic(g.hp <= 1 ? 'success' : 'medium');
+      triggerHaptic(g.hp <= 1 ? 'success' : 'medium', { skipNativeSwitch: true });
       g.hp = Math.max(0, g.hp - 1);
       g.hitFlashTimer = 0.28;
       this.screenBounceY = -6;
@@ -4828,7 +4856,7 @@ export class NightMissionEngine {
       return;
     }
 
-    triggerHaptic('light');
+    triggerHaptic('light', { skipNativeSwitch: true });
     g.state = 'fleeing';
     g.vx = g.x < this.width * 0.5 ? -220 : 220;
     g.vy = -165;
@@ -5248,11 +5276,16 @@ export class NightMissionEngine {
       ctx.globalAlpha = Math.max(0, 1 - progress * progress);
       ctx.font = '900 14.5px Nunito, sans-serif';
       ctx.textAlign = 'center';
+      const maxDrawW = Math.max(120, this.width - 24);
+      const measuredW = Math.min(ctx.measureText(ft.text).width, maxDrawW);
+      const halfW = measuredW * 0.5;
+      const clampedX = Math.max(12 + halfW, Math.min(this.width - 12 - halfW, ft.x));
+      const clampedY = Math.max(24, Math.min(this.height - 16, ft.y));
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = 'rgba(14, 16, 36, 0.88)';
-      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.strokeText(ft.text, clampedX, clampedY, maxDrawW);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, clampedX, clampedY, maxDrawW);
       ctx.restore();
     }
   }

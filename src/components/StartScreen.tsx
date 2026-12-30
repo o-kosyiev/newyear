@@ -9,6 +9,7 @@ import {
 } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
 import { triggerHaptic } from '../utils/haptics';
+import { HapticButton, IosSwitchOverlay } from './HapticButton';
 
 interface StartScreenProps {
   selectedCharacter: CharacterId;
@@ -91,13 +92,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   }, [selectedCharacter]);
 
   const triggerPetReaction = useCallback(
-    (isMoveStroke: boolean) => {
+    (isMoveStroke: boolean, fromNativeSwitch = false) => {
       const now = performance.now();
       if (isMoveStroke && now - lastStrokeAtRef.current < 420) return;
       lastStrokeAtRef.current = now;
 
       if (!isMoveStroke) {
-        triggerHaptic('light');
+        triggerHaptic('light', { skipNativeSwitch: fromNativeSwitch });
       }
       onPetCat();
       setIsPurring(true);
@@ -153,17 +154,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   return (
     <div className="screen-overlay select-screen-overlay">
-      <button
-        type="button"
+      <HapticButton
         className="back-intro-btn"
-        onClick={() => {
-          triggerHaptic('light');
-          onBackToIntro();
-        }}
+        haptic="light"
+        onClick={onBackToIntro}
         aria-label="Повернутися до опису місії"
       >
         ← Опис
-      </button>
+      </HapticButton>
       <div className="screen-inner select-screen-inner">
         <header className="hero-header select-compact-header">
           <h1 className="select-title">Обери пухнастого агента</h1>
@@ -176,16 +174,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               cat.id === 'murka' ? ASSET_PATHS['murka-portrait'] : ASSET_PATHS['kurt-portrait'];
 
             return (
-              <button
+              <HapticButton
                 key={cat.id}
-                type="button"
                 role="radio"
                 aria-checked={isSelected}
+                haptic="light"
                 className={`cat-card ${isSelected ? 'selected' : ''}`}
-                onClick={() => {
-                  triggerHaptic('light');
-                  onSelectCharacter(cat.id);
-                }}
+                onClick={() => onSelectCharacter(cat.id)}
               >
                 {isSelected && <span className="selected-badge">Обрано 🐾</span>}
                 <div className="cat-avatar-wrap">
@@ -198,7 +193,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 </div>
                 <h2 className="cat-name">{cat.name}</h2>
                 <p className="cat-bio">{cat.description}</p>
-              </button>
+              </HapticButton>
             );
           })}
         </div>
@@ -211,8 +206,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           aria-label="Погладити котика"
           onPointerDown={(e) => {
             e.stopPropagation();
+            const fromNativeSwitch =
+              (e.target as HTMLElement | null)?.classList?.contains('ios-haptic-switch-input') ??
+              false;
             isDraggingPetRef.current = true;
-            triggerPetReaction(false);
+            triggerPetReaction(false, fromNativeSwitch);
           }}
           onPointerMove={(e) => {
             if (!isDraggingPetRef.current) return;
@@ -257,6 +255,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </span>
             ))}
           </div>
+          <IosSwitchOverlay scaleX={10} scaleY={6} touchAction="none" />
         </div>
 
         <footer className="start-footer">
@@ -277,13 +276,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   (lvl.id < maxUnlockedLevel ||
                     (lvl.id === TOTAL_LEVELS && mainCampaignCleared));
                 return (
-                  <button
+                  <HapticButton
                     key={lvl.id}
-                    type="button"
                     role="radio"
                     aria-checked={active}
                     aria-disabled={locked}
                     disabled={locked}
+                    haptic="light"
                     title={
                       locked
                         ? `Пройди попередній рівень, щоб відкрити рівень ${lvl.id}`
@@ -294,47 +293,42 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     }`}
                     onClick={() => {
                       if (!locked) {
-                        triggerHaptic('light');
                         onSelectLevel(lvl.id);
                       }
                     }}
                   >
                     {locked ? `${lvl.id} • 🔒` : lvl.chipLabel}
-                  </button>
+                  </HapticButton>
                 );
               })}
             </div>
 
-            <button
-              type="button"
+            <HapticButton
               role="radio"
               aria-checked={isSecretSelected}
               aria-disabled={!secretUnlocked}
               disabled={!secretUnlocked}
+              haptic="light"
               className={`kurt-secret-chip ${
                 selectedCharacter === 'murka' ? 'mallorca' : 'bath'
               } ${isSecretSelected ? 'active' : ''} ${!secretUnlocked ? 'locked' : ''}`}
               onClick={() => {
                 if (secretUnlocked) {
-                  triggerHaptic('light');
                   onSelectLevel(charSecretLevel);
                 }
               }}
             >
               {secretButtonLabel}
-            </button>
+            </HapticButton>
           </div>
 
-          <button
-            type="button"
+          <HapticButton
             className="primary-btn"
-            onClick={() => {
-              triggerHaptic('medium');
-              onStartMission();
-            }}
+            haptic="medium"
+            onClick={onStartMission}
           >
             {startCtaLabel}
-          </button>
+          </HapticButton>
         </footer>
       </div>
     </div>

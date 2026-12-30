@@ -12,6 +12,8 @@ export const HudBar: React.FC<HudBarProps> = ({ character, hud }) => {
     character === 'murka' ? ASSET_PATHS['murka-portrait'] : ASSET_PATHS['kurt-portrait'];
   const percent = Math.min(100, Math.round((hud.collected / Math.max(1, hud.target)) * 100));
   const questComplete = hud.questTarget > 0 && hud.questDone >= hud.questTarget;
+  const questNeedsAttention =
+    hud.questTarget > 0 && !questComplete && hud.collected >= hud.target;
 
   return (
     <>
@@ -48,7 +50,11 @@ export const HudBar: React.FC<HudBarProps> = ({ character, hud }) => {
             )}
 
             {hud.questTarget > 0 && (
-              <div className={`quest-pill ${questComplete ? 'done' : ''}`}>
+              <div
+                className={`quest-pill ${questComplete ? 'done' : ''} ${
+                  questNeedsAttention ? 'attention' : ''
+                }`}
+              >
                 {hud.questIcon} Завдання: {hud.questDone} / {hud.questTarget}{' '}
                 {questComplete ? '✓' : ''}
               </div>

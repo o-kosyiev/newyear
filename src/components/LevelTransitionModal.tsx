@@ -9,7 +9,7 @@ import {
   TOTAL_LEVELS,
 } from '../game/levels';
 import type { CharacterId, LevelId } from '../game/types';
-import { triggerHaptic } from '../utils/haptics';
+import { HapticButton } from './HapticButton';
 
 interface LevelTransitionModalProps {
   completedLevel: LevelId;
@@ -80,40 +80,31 @@ export const LevelTransitionModal: React.FC<LevelTransitionModalProps> = ({
           </div>
 
           <div className="modal-actions-stack">
-            <button
-              type="button"
+            <HapticButton
               className={`primary-btn ${isMallorca ? 'secret-bath-btn' : 'secret-mallorca-btn'}`}
-              onClick={() => {
-                triggerHaptic('medium');
-                onPlayOtherSecret();
-              }}
+              haptic="medium"
+              onClick={onPlayOtherSecret}
             >
               {isMallorca
                 ? '🚿 Таємний раунд Курта: Ванна!'
                 : '🏝️ Таємний раунд Мурки: Майорка!'}
-            </button>
+            </HapticButton>
 
             <div className="modal-subactions-row">
-              <button
-                type="button"
+              <HapticButton
                 className="secondary-btn"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onReplayLevel();
-                }}
+                haptic="light"
+                onClick={onReplayLevel}
               >
                 🔄 Ще раз
-              </button>
-              <button
-                type="button"
+              </HapticButton>
+              <HapticButton
                 className="secondary-btn subtle"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onQuitToMenu();
-                }}
+                haptic="light"
+                onClick={onQuitToMenu}
               >
                 🏠 У меню
-              </button>
+              </HapticButton>
             </div>
           </div>
         </div>
@@ -145,38 +136,29 @@ export const LevelTransitionModal: React.FC<LevelTransitionModalProps> = ({
         </div>
 
         <div className="modal-actions-stack">
-          <button
-            type="button"
+          <HapticButton
             className="primary-btn"
-            onClick={() => {
-              triggerHaptic('medium');
-              onContinue();
-            }}
+            haptic="medium"
+            onClick={onContinue}
           >
             Наступний рівень ({nextLevelId}/{TOTAL_LEVELS}) 🐾
-          </button>
+          </HapticButton>
 
           <div className="modal-subactions-row">
-            <button
-              type="button"
+            <HapticButton
               className="secondary-btn"
-              onClick={() => {
-                triggerHaptic('light');
-                onReplayLevel();
-              }}
+              haptic="light"
+              onClick={onReplayLevel}
             >
               🔄 Ще раз
-            </button>
-            <button
-              type="button"
+            </HapticButton>
+            <HapticButton
               className="secondary-btn subtle"
-              onClick={() => {
-                triggerHaptic('light');
-                onQuitToMenu();
-              }}
+              haptic="light"
+              onClick={onQuitToMenu}
             >
               🏠 У меню
-            </button>
+            </HapticButton>
           </div>
         </div>
       </div>

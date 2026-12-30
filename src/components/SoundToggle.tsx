@@ -1,4 +1,5 @@
 import React from 'react';
+import { HapticButton } from './HapticButton';
 
 interface SoundToggleProps {
   muted: boolean;
@@ -6,25 +7,25 @@ interface SoundToggleProps {
 }
 
 export const SoundToggle: React.FC<SoundToggleProps> = ({ muted, onToggle }) => {
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     e.stopPropagation();
   };
 
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleClick = (e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
     onToggle();
   };
 
   return (
-    <button
-      type="button"
+    <HapticButton
       className="sound-toggle"
+      haptic="light"
       onPointerDown={handlePointerDown}
       onClick={handleClick}
       aria-label={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
       title={muted ? 'Увімкнути звук' : 'Вимкнути звук'}
     >
       {muted ? '🔇' : '🔊'}
-    </button>
+    </HapticButton>
   );
 };

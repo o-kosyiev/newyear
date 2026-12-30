@@ -3,8 +3,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { ASSET_PATHS } from '../game/assets';
 import { CHARACTERS } from '../game/characters';
 import type { CharacterId, GameScreen } from '../game/types';
-import { triggerHaptic } from '../utils/haptics';
 import { shareOrDownloadKeepsakeCard } from '../utils/keepsakeCard';
+import { HapticButton } from './HapticButton';
 
 interface FinaleOverlayProps {
   stage: Extract<GameScreen, 'gift-box' | 'gift-card'>;
@@ -60,7 +60,6 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
     const nextTap = (tapsRef.current + 1) as 1 | 2 | 3;
     tapsRef.current = nextTap;
 
-    triggerHaptic(nextTap === 3 ? 'success' : 'medium');
     setTapCount(nextTap);
     soundEngine.playGiftTap(nextTap);
 
@@ -88,9 +87,9 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
             Ура! Місію виконано! Тапни по подарунку, щоб відкрити 🎁
           </h2>
 
-          <button
-            type="button"
+          <HapticButton
             className={`gift-tap-button ${shakeClass}`}
+            haptic={tapCount >= 2 ? 'success' : 'medium'}
             onClick={handleGiftTap}
             aria-label="Відкрити подарунок"
           >
@@ -100,7 +99,7 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
               className="gift-box-img"
               draggable={false}
             />
-          </button>
+          </HapticButton>
 
           <div className="tap-dots" aria-label={`Тапів: ${tapCount} з 3`}>
             {[1, 2, 3].map((step) => (
@@ -130,7 +129,6 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
 
   const handleSaveKeepsake = async () => {
     if (keepsakeStatus === 'saving') return;
-    triggerHaptic('medium');
     soundEngine.playSelect();
     setKeepsakeStatus('saving');
     try {
@@ -188,25 +186,22 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
         </div>
 
         <div className="modal-actions-stack">
-          <button
-            type="button"
+          <HapticButton
             className={`primary-btn ${
               character === 'murka' ? 'secret-mallorca-btn' : 'secret-bath-btn'
             }`}
-            onClick={() => {
-              triggerHaptic('medium');
-              onPlaySecretRound();
-            }}
+            haptic="medium"
+            onClick={onPlaySecretRound}
           >
             {character === 'murka'
               ? '🏝️ Таємний раунд Мурки: Майорка!'
               : '🚿 Таємний раунд Курта: Ванна!'}
-          </button>
+          </HapticButton>
 
-          <button
-            type="button"
+          <HapticButton
             className={`keepsake-btn ${keepsakeStatus === 'saved' ? 'saved' : ''}`}
             disabled={keepsakeStatus === 'saving'}
+            haptic="medium"
             onClick={() => void handleSaveKeepsake()}
           >
             {keepsakeStatus === 'saving'
@@ -214,40 +209,31 @@ export const FinaleOverlay: React.FC<FinaleOverlayProps> = ({
               : keepsakeStatus === 'saved'
                 ? '✅ Листівку збережено на пам’ять!'
                 : '📸 Зберегти листівку на пам’ять'}
-          </button>
+          </HapticButton>
 
-          <button
-            type="button"
+          <HapticButton
             className="secondary-btn compact-secondary-btn"
-            onClick={() => {
-              triggerHaptic('light');
-              onPlayOtherCat();
-            }}
+            haptic="light"
+            onClick={onPlayOtherCat}
           >
             Зіграти за іншого котика ({otherCatName}) 🐾
-          </button>
+          </HapticButton>
 
           <div className="modal-subactions-row">
-            <button
-              type="button"
+            <HapticButton
               className="secondary-btn subtle"
-              onClick={() => {
-                triggerHaptic('light');
-                onReplayFinalLevel();
-              }}
+              haptic="light"
+              onClick={onReplayFinalLevel}
             >
               🔄 Ще раз фінал
-            </button>
-            <button
-              type="button"
+            </HapticButton>
+            <HapticButton
               className="secondary-btn subtle"
-              onClick={() => {
-                triggerHaptic('light');
-                onQuitToMenu();
-              }}
+              haptic="light"
+              onClick={onQuitToMenu}
             >
               🏠 У меню
-            </button>
+            </HapticButton>
           </div>
         </div>
       </div>

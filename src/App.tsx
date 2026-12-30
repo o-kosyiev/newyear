@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { FinaleOverlay } from './components/FinaleOverlay';
+import { HapticButton, IosSwitchOverlay } from './components/HapticButton';
 import { HudBar } from './components/HudBar';
 import { IntroScreen } from './components/IntroScreen';
 import { LevelTransitionModal } from './components/LevelTransitionModal';
@@ -485,9 +486,13 @@ export const App: React.FC = () => {
       if (paused) return;
       if (screen !== 'playing' && screen !== 'finale-tree') return;
       const targetEl = e.target as HTMLElement | null;
-      if (targetEl?.closest('button')) return;
+      if (targetEl?.closest('button, [data-haptic-btn]')) return;
 
-      e.preventDefault();
+      const fromNativeIosSwitch =
+        targetEl?.classList?.contains('ios-haptic-switch-input') ?? false;
+      if (!fromNativeIosSwitch) {
+        e.preventDefault();
+      }
       soundEngine.unlock();
       engineRef.current?.handlePointerDown(e.clientX, e.clientY);
     },
@@ -516,6 +521,18 @@ export const App: React.FC = () => {
     >
       <canvas ref={canvasRef} className="game-canvas" />
 
+      {((screen === 'playing' &&
+        !paused &&
+        (activeLevel === 7 || activeLevel === 9 || activeLevel === 10)) ||
+        screen === 'finale-tree') && (
+        <IosSwitchOverlay
+          scaleX={12}
+          scaleY={38}
+          touchAction="manipulation"
+          className="canvas-ios-haptic-layer"
+        />
+      )}
+
       {(!assetsReady || needsAudioUnlockTap) && (
         <PreloaderScreen
           percent={loadPercent}
@@ -527,14 +544,14 @@ export const App: React.FC = () => {
       <SoundToggle muted={muted} onToggle={handleToggleMute} />
 
       {screen === 'playing' && !paused && (
-        <button
-          type="button"
+        <HapticButton
           className="pause-toggle"
+          haptic="light"
           onClick={handlePauseGame}
           aria-label="Призупинити гру"
         >
           ⏸
-        </button>
+        </HapticButton>
       )}
 
       {assetsReady && !needsAudioUnlockTap && screen === 'intro' && (
